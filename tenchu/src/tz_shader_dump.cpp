@@ -46,6 +46,8 @@ bool Enabled() {
 }
 
 // 'TZMD', version, stage, physical address, word count, bytes of the container kept after the microcode.
+// Only for an IM_LOAD_IMMEDIATE, whose microcode never sat in a container in guest memory: it carries no
+// constant or definition table, so ds_hlsl cannot translate it. Everything else is dumped as the container.
 struct Cabecera {
   char magia[4];
   uint32_t version;
@@ -54,6 +56,12 @@ struct Cabecera {
   uint32_t palabras;
   uint32_t posteriores;
 };
+
+constexpr uint32_t kMaxContenedor = 256 * 1024;
+
+uint32_t LeerBE(const uint8_t* p) {
+  return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | uint32_t(p[3]);
+}
 
 }  // namespace
 
@@ -77,19 +85,48 @@ void DumpMicrocode(bool vertices, uint32_t fisica, const uint8_t* crudo,
   const auto ruta = g_dir / nombre;
   std::error_code ec;
   if (std::filesystem::exists(ruta, ec)) return;
-  FILE* f = std::fopen(ruta.string().c_str(), "wb");
+
+  // The container as it sits in guest memory is exactly what shaders/ds_hlsl reads, and it carries the constant
+  // and definition tables the microcode alone does not. The 2005 containers are big-endian and self-describing
+  // (virtual + physical is the whole thing), so the header is all that is needed to know how much to copy.
+  std::vector<uint8_t> volcado;
+  if (crudo) {
+    const uint32_t firma = LeerBE(crudo);
+    const uint32_t virtuales = LeerBE(crudo + 4);
+    const uint32_t fisicos = LeerBE(crudo + 8);
+    if (((firma & ~1u) == 0x102A0E00u || (firma & ~1u) == 0x102A1100u) && virtuales >= 24 && fisicos &&
+        !(fisicos % 4) && virtuales + fisicos <= kMaxContenedor) {
+      volcado.assign(crudo, crudo + virtuales + fisicos);
+    }
+  }
+  if (volcado.empty()) {
+    const Cabecera cab = {{'T', 'Z', 'M', 'D'}, 1, vertices ? 1u : 0u, fisica,
+                          static_cast<uint32_t>(microcodigo.size()), 512u};
+    const auto* inicio = reinterpret_cast<const uint8_t*>(&cab);
+    volcado.insert(volcado.end(), inicio, inicio + sizeof(cab));
+    inicio = reinterpret_cast<const uint8_t*>(microcodigo.data());
+    volcado.insert(volcado.end(), inicio, inicio + microcodigo.size() * sizeof(uint32_t));
+    // The container's physical half, which the microcode in the ring does not carry.
+    if (crudo) volcado.insert(volcado.end(), crudo, crudo + cab.posteriores);
+  }
+
+  // Written aside and renamed: a guest that dies mid-write used to leave a 0-byte file behind, and the
+  // exists() check above then treated it as a dumped shader forever.
+  const std::string temporal = ruta.string() + ".parcial";
+  FILE* f = std::fopen(temporal.c_str(), "wb");
   if (!f) return;
-  Cabecera cab = {{'T', 'Z', 'M', 'D'}, 1, vertices ? 1u : 0u, fisica,
-                  static_cast<uint32_t>(microcodigo.size()), 512u};
-  std::fwrite(&cab, sizeof(cab), 1, f);
-  std::fwrite(microcodigo.data(), sizeof(uint32_t), microcodigo.size(), f);
-  // The container's physical half, which the microcode in the ring does not carry.
-  if (crudo) std::fwrite(crudo, 1, cab.posteriores, f);
+  const bool completo = std::fwrite(volcado.data(), 1, volcado.size(), f) == volcado.size();
   std::fclose(f);
+  if (!completo) {
+    std::remove(temporal.c_str());
+    return;
+  }
+  std::filesystem::rename(temporal, ruta, ec);
+  if (ec) return;
   ++g_written;
   if (g_written <= 4 || g_written % 50 == 0) {
-    REXLOG_INFO("[shaders] {} written: {} ({} words, phys {:08X})", g_written, nombre, microcodigo.size(),
-                fisica);
+    REXLOG_INFO("[shaders] {} written: {} ({} bytes, {} words, phys {:08X})", g_written, nombre,
+                volcado.size(), microcodigo.size(), fisica);
   }
 }
 
