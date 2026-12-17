@@ -1,0 +1,18 @@
+# ReXGlue v0.10.0 manifest for Tenchu Z (Xbox 360, retail default.xex,
+# FromSoftware / Ubisoft, 2006). tools/codegen.sh fills in the paths.
+
+[project]
+name = "tenchu"
+sdk_version = "0.10.0"
+game_root = "@GAME@"
+
+[entrypoint]
+file_path = "@XEX@"
+out_directory_path = "generated/default"
+includes = ["tenchu_functions.toml", "tenchu_leaf_functions.toml"]
+
+# MSVC CRT context pair, verified against the image dump:
+#   0x82657B00 stores f14-f31, r13-r31, r1@0x90, lr@0x134
+#   0x826578C0 restores that block and returns into the saved frame
+setjmp_address = 0x82657B00
+longjmp_address = 0x826578C0

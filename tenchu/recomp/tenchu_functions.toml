@@ -1,0 +1,8 @@
+# Functions ReXGlue's analysis has to be told about explicitly.
+# Sizes here override the analysis: they split functions the analysis merged
+# and merge gap pieces a parent function branches into.
+
+[functions]
+# 0x8248D898: one 0xE60-frame function the analysis ran past its epilogue
+# (epilogue at 0x824D3500; the analysis also has 0x824D34B4+0x50) into 5.3 MB of following data.
+0x8248D898 = { size = 0x45C1C }

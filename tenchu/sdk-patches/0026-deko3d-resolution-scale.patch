@@ -1,0 +1,242 @@
+diff --git a/include/rex/x360/deko/render.h b/include/rex/x360/deko/render.h
+index 8f25e6b..e2986b7 100644
+--- a/include/rex/x360/deko/render.h
++++ b/include/rex/x360/deko/render.h
+@@ -70,6 +70,7 @@ struct ImagenDk {
+   DkImageType tipo = DkImageType_2D;
+   DkImageFormat formato = DkImageFormat_None;
+   uint32_t ancho = 0, alto = 0;
++  uint32_t ancho_guest = 0, alto_guest = 0;  // original guest size when scaled down by switch_escala_resolucion
+   uint32_t capas = 1;  // 6 for a cubemap, the slices of a 3D texture
+   uint32_t niveles = 1;
+   bool profundidad = false;
+@@ -792,6 +793,11 @@ class RenderDk final : public DestinosNativos {
+   DkGpuAddr compartidas_gpu_ = 0;
+   uint64_t compartidas_trabajo_ = UINT64_MAX;
+   float pase_escala_ = 1.0f;
++  float escala_resolucion_ = 1.0f;  // internal resolution scale for 720p scene targets (switch_escala_resolucion)
++  bool EscalarPitch(uint32_t pitch) const { return escala_resolucion_ < 0.999f && (pitch == 640 || pitch == 1280); }
++  uint32_t EscalarTamano(uint32_t v) const {
++    return std::max<uint32_t>(1, uint32_t(double(v) * double(escala_resolucion_) + 0.5));
++  }
+ 
+   // Output: the guest output pass and the game's gamma ramp
+   DkShader vs_salida_{};
+diff --git a/src/ui/deko3d/presentador.cpp b/src/ui/deko3d/presentador.cpp
+index a381c97..8aba527 100644
+--- a/src/ui/deko3d/presentador.cpp
++++ b/src/ui/deko3d/presentador.cpp
+@@ -357,7 +357,7 @@ void RasterizarContador(const char* texto, uint8_t* destino) {
+ // ---- The overlay (rex/ui/superposicion.h): a game's options menu, a few lines in the same dot font
+ 
+ constexpr uint32_t kMenuColumnas = 54;  // deadisland-nx sdk-patches/0024: room for a graphics options menu
+-constexpr uint32_t kMenuFilas = 16;
++constexpr uint32_t kMenuFilas = 18;
+ constexpr uint32_t kMenuAncho = (kMenuColumnas + 2) * 6;  // a character of margin each side
+ constexpr uint32_t kMenuAlto = (kMenuFilas + 1) * 9;      // half a line of margin above and below
+ 
+diff --git a/src/x360/deko/destinos.cpp b/src/x360/deko/destinos.cpp
+index 3566dbe..bd468d1 100644
+--- a/src/x360/deko/destinos.cpp
++++ b/src/x360/deko/destinos.cpp
+@@ -93,6 +93,10 @@ REXCVAR_DEFINE_BOOL(nfsmw_dk_compresion_color, true, "NFSMW",
+                     "deko3d: los destinos de color con compresion por hardware (DkImageFlags_HwCompression), como "
+                     "SwitchWakerHD. false = sin comprimir")
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
++REXCVAR_DEFINE_INT32(switch_escala_resolucion, 100, "UI/Switch",
++                     "Internal resolution scale for 720p scene targets (applies at start): 100 = 720p (1280x720), "
++                     "83 = 600p (1056x594), 75 = 540p (960x540)")
++    .range(50, 100);
+ REXCVAR_DEFINE_INT32(nfsmw_dk_subida_mb, 32, "NFSMW",
+                      "deko3d: MB del anillo de subida por ranura de trabajo (vertices, indices, constantes y "
+                      "texturas). Si un fotograma no cabe se envia y sigue en la siguiente ranura")
+@@ -449,9 +453,12 @@ RenderDk::RenderDk(deko::ProveedorDeko3d& proveedor, rex::memory::Memory* memori
+   CrearShadersSalida();
+   AsegurarTrabajo();
+   CrearVacias();
++  const int32_t res_pct = REXCVAR_GET(switch_escala_resolucion);
++  escala_resolucion_ = res_pct <= 75 ? 0.75f : res_pct <= 90 ? 0.825f : 1.0f;
+   REXLOG_INFO("[deko3d] destinos: etapa P2 (videos, menus y titulo): {} MB de subida por ranura, compresion de color "
+-              "{}, rampa de gamma {}",
+-              config.mb_subida, REXCVAR_GET(nfsmw_dk_compresion_color) ? "SI" : "no", rampa_gamma_ ? "SI" : "no");
++              "{}, rampa de gamma {}, resolucion {}x{} ({:.1f}%)",
++              config.mb_subida, REXCVAR_GET(nfsmw_dk_compresion_color) ? "SI" : "no", rampa_gamma_ ? "SI" : "no",
++              EscalarTamano(1280), EscalarTamano(720), double(escala_resolucion_) * 100.0);
+ }
+ 
+ RenderDk::~RenderDk() {
+@@ -1041,16 +1048,25 @@ const ImagenDk* RenderDk::TexturaResuelta(uint32_t direccion, uint32_t ancho, ui
+   }
+   const auto it = resueltas_.find(direccion);
+   const bool actual = it != resueltas_.end() && it->second.escrita;
++  const uint32_t actual_w = actual ? (it->second.imagen.ancho_guest ? it->second.imagen.ancho_guest : it->second.imagen.ancho) : 0;
++  const uint32_t actual_h = actual ? (it->second.imagen.alto_guest ? it->second.imagen.alto_guest : it->second.imagen.alto) : 0;
+   // A fetch of another size than the address's last resolve: the image of its size, if one was kept.
+-  if (ancho && alto && (!actual || it->second.imagen.ancho != ancho || it->second.imagen.alto != alto)) {
+-    for (auto o = resueltas_otras_.lower_bound(std::make_tuple(direccion, ancho, alto, 0u));
+-         o != resueltas_otras_.end() && std::get<0>(o->first) == direccion && std::get<1>(o->first) == ancho &&
+-         std::get<2>(o->first) == alto;
+-         ++o) {
+-      if (o->second.escrita) {
+-        o->second.uso = ++uso_resueltas_;
+-        return &o->second.imagen;
++  if (ancho && alto && (!actual || actual_w != ancho || actual_h != alto)) {
++    const auto buscar = [&](uint32_t bw, uint32_t bh) -> const ImagenDk* {
++      for (auto o = resueltas_otras_.lower_bound(std::make_tuple(direccion, bw, bh, 0u));
++           o != resueltas_otras_.end() && std::get<0>(o->first) == direccion && std::get<1>(o->first) == bw &&
++           std::get<2>(o->first) == bh;
++           ++o) {
++        if (o->second.escrita) {
++          o->second.uso = ++uso_resueltas_;
++          return &o->second.imagen;
++        }
+       }
++      return nullptr;
++    };
++    if (const ImagenDk* r = buscar(ancho, alto)) return r;
++    if (escala_resolucion_ < 0.999f) {
++      if (const ImagenDk* r = buscar(EscalarTamano(ancho), EscalarTamano(alto))) return r;
+     }
+   }
+   return actual ? &it->second.imagen : nullptr;
+@@ -1214,8 +1230,9 @@ bool RenderDk::Copiar(const RegistrosCopia& reg) {
+           const uint32_t bytes_tile = 32 * 32 * bpp, por_fila = pitch_destino / 32;
+           const uint32_t filas = (alto_destino + 31) / 32;
+           for (const auto& [tb, r] : resueltas_) {
+-            if (tb >= b || r.formato_guest != formato_destino || r.imagen.ancho != pitch_destino ||
+-                r.imagen.alto != alto_destino) {
++            const uint32_t rw = r.imagen.ancho_guest ? r.imagen.ancho_guest : r.imagen.ancho;
++            const uint32_t rh = r.imagen.alto_guest ? r.imagen.alto_guest : r.imagen.alto;
++            if (tb >= b || r.formato_guest != formato_destino || rw != pitch_destino || rh != alto_destino) {
+               continue;
+             }
+             const uint32_t delta = b - tb;
+@@ -1239,8 +1256,21 @@ bool RenderDk::Copiar(const RegistrosCopia& reg) {
+       // older full one (the scene, the ghost and its mask from another box). AnchoResuelta keeps those in the full one.
+       const uint32_t ancho_resolve = uint32_t(x1 - x0);
+       const uint32_t ancho_textura = AnchoResuelta(base & 0x1FFFFFFF, x0, ancho_resolve, pitch_destino, alto_destino);
+-      resuelta = ObtenerResuelta(base & 0x1FFFFFFF, ancho_textura, alto_destino, formato_destino,
++      const bool escalado_res = EscalarPitch(destino_render->ancho);
++      const uint32_t host_ancho = escalado_res ? EscalarTamano(ancho_textura) : ancho_textura;
++      const uint32_t host_alto = escalado_res ? EscalarTamano(alto_destino) : alto_destino;
++      resuelta = ObtenerResuelta(base & 0x1FFFFFFF, host_ancho, host_alto, formato_destino,
+                                  (info_destino >> 24) & 0x1, false);
++      if (resuelta && escalado_res) {
++        resuelta->imagen.ancho_guest = ancho_textura;
++        resuelta->imagen.alto_guest = alto_destino;
++        x0 = int32_t(EscalarTamano(uint32_t(x0)));
++        y0 = int32_t(EscalarTamano(uint32_t(y0)));
++        x1 = int32_t(EscalarTamano(uint32_t(x1)));
++        y1 = int32_t(EscalarTamano(uint32_t(y1)));
++        dx = EscalarTamano(dx);
++        dy = EscalarTamano(dy);
++      }
+     }
+     if (resuelta) {
+       const uint32_t pedido_ancho = std::min(uint32_t(x1 - x0), destino_render->ancho - uint32_t(x0));
+@@ -1257,7 +1287,8 @@ bool RenderDk::Copiar(const RegistrosCopia& reg) {
+       const int32_t maximo_lectura = REXCVAR_GET(nfsmw_nativo_leer_resueltas_texels);
+       const bool se_lee = maximo_lectura > 0 && uint64_t(ancho) * alto <= uint64_t(maximo_lectura);
+       const bool frontal_perezoso = REXCVAR_GET(nfsmw_nativo_frontal_perezoso);  // read each time: the game can switch it (ds2 safe mode)
+-      const bool frontal = frontal_perezoso && !frontal_apagado_ && base_resuelta == ultimo_frontal_ && !encoger &&
++      const bool frontal = frontal_perezoso && !frontal_apagado_ && !resuelta->imagen.ancho_guest &&
++                           base_resuelta == ultimo_frontal_ && !encoger &&
+                            !se_lee && x0 == 0 && y0 == 0 && dx == 0 && dy == 0 && ancho == resuelta->imagen.ancho &&
+                            alto == resuelta->imagen.alto;
+       // What the resolve reads must be there: the useful area grows to it, a pending clear is done, the band too.
+@@ -1450,6 +1481,12 @@ void RenderDk::HacerBytesProfundidad(const ImagenDk& profundidad, uint32_t base,
+ 
+ void RenderDk::BorrarRectangulo(ImagenDk& destino, int32_t x0, int32_t y0, int32_t x1, int32_t y1, const float* color,
+                                 float z, uint8_t estencil, bool solo_estencil) {
++  if (EscalarPitch(destino.ancho)) {
++    x0 = int32_t(std::floor(float(x0) * escala_resolucion_));
++    y0 = int32_t(std::floor(float(y0) * escala_resolucion_));
++    x1 = int32_t(std::ceil(float(x1) * escala_resolucion_));
++    y1 = int32_t(std::ceil(float(y1) * escala_resolucion_));
++  }
+   x0 = std::max(x0, 0);
+   y0 = std::max(y0, 0);
+   x1 = std::min(x1, int32_t(destino.ancho));
+@@ -1635,16 +1672,29 @@ void RenderDk::CopiarProfundidad(const RegistrosCopia& reg, uint32_t pitch, bool
+   const uint32_t alto_destino = (reg.rb_copy_dest_pitch >> 16) & 0x3FFF;
+   // At its own position in the texture at the copy's base, as for color (Copiar).
+   const uint32_t base = reg.rb_copy_dest_base & 0x1FFFFFFF;
+-  const uint32_t dx = uint32_t(x0);
+-  const uint32_t dy = uint32_t(y0);
++  uint32_t dx = uint32_t(x0);
++  uint32_t dy = uint32_t(y0);
+   const uint32_t formato_textura = ((info >> 16) & 0x1) ? 23 : 22;  // k_24_8_FLOAT : k_24_8
+   // Its width as for color (the pitch is padded to 32 texels; see Copiar).
+   const uint32_t ancho_resolve = uint32_t(x1 - x0);
+   const uint32_t ancho_textura = AnchoResuelta(base, x0, ancho_resolve, pitch_destino, alto_destino);
+-  Resuelta* resuelta = ObtenerResuelta(base, ancho_textura, alto_destino, formato_textura, false, true);
++  const bool escalado_res = EscalarPitch(profundidad->ancho);
++  const uint32_t host_ancho = escalado_res ? EscalarTamano(ancho_textura) : ancho_textura;
++  const uint32_t host_alto = escalado_res ? EscalarTamano(alto_destino) : alto_destino;
++  Resuelta* resuelta = ObtenerResuelta(base, host_ancho, host_alto, formato_textura, false, true);
+   if (!resuelta) {
+     return;
+   }
++  if (escalado_res) {
++    resuelta->imagen.ancho_guest = ancho_textura;
++    resuelta->imagen.alto_guest = alto_destino;
++    x0 = int32_t(EscalarTamano(uint32_t(x0)));
++    y0 = int32_t(EscalarTamano(uint32_t(y0)));
++    x1 = int32_t(EscalarTamano(uint32_t(x1)));
++    y1 = int32_t(EscalarTamano(uint32_t(y1)));
++    dx = EscalarTamano(dx);
++    dy = EscalarTamano(dy);
++  }
+   const uint32_t ancho = std::min({uint32_t(x1 - x0), profundidad->ancho - uint32_t(x0), resuelta->imagen.ancho - dx});
+   const uint32_t alto = std::min({uint32_t(y1 - y0), profundidad->alto - uint32_t(y0), resuelta->imagen.alto - dy});
+   if (!ancho || !alto || uint32_t(x0) >= profundidad->ancho || uint32_t(y0) >= profundidad->alto ||
+diff --git a/src/x360/deko/dibujos.cpp b/src/x360/deko/dibujos.cpp
+index 3f46e66..e377c24 100644
+--- a/src/x360/deko/dibujos.cpp
++++ b/src/x360/deko/dibujos.cpp
+@@ -776,7 +776,7 @@ bool RenderDk::EmpezarPase(const uint64_t claves[5], uint32_t pitch) {
+   g_.pase_alto = alto;
+   ++serie_imagenes_;  // a new pass: the framing cache keys on it
+   g_.pase_serie = serie_imagenes_;
+-  pase_escala_ = 1.0f;
++  pase_escala_ = EscalarPitch(pitch) ? escala_resolucion_ : 1.0f;
+   return true;
+ }
+ 
+diff --git a/src/x360/deko/texturas.cpp b/src/x360/deko/texturas.cpp
+index d2c8d4b..0836212 100644
+--- a/src/x360/deko/texturas.cpp
++++ b/src/x360/deko/texturas.cpp
+@@ -611,17 +611,23 @@ uint32_t RenderDk::PrepararTextura(const uint32_t* f, uint16_t tipo_shader, uint
+       // 640-wide textures; sampled whole, the final image came out in stretched vertical strips). Depth too: Dead
+       // Space 3's half-size depth is resolved 640 wide and read as 576x360; sampled whole, its ambient occlusion and
+       // depth of field were squeezed to 0.9 of the screen (outlines of the characters beside them).
+-      if (ancho_fetch <= resuelta->ancho && alto_fetch <= resuelta->alto &&
+-          (ancho_fetch < resuelta->ancho || alto_fetch < resuelta->alto)) {
+-        if (const ImagenDk* recortada = ResueltaRecortada(*resuelta, ancho_fetch, alto_fetch)) {
+-          resuelta = recortada;
+-          // Looked at again on every draw: a resolve later in the frame must reach the copy.
+-          valido_hasta = fotograma_ ? fotograma_ - 1 : 0;
++      const uint32_t guest_w = resuelta->ancho_guest ? resuelta->ancho_guest : resuelta->ancho;
++      const uint32_t guest_h = resuelta->alto_guest ? resuelta->alto_guest : resuelta->alto;
++      if (ancho_fetch <= guest_w && alto_fetch <= guest_h && (ancho_fetch < guest_w || alto_fetch < guest_h)) {
++        const uint32_t rec_w = resuelta->ancho_guest ? EscalarTamano(ancho_fetch) : ancho_fetch;
++        const uint32_t rec_h = resuelta->alto_guest ? EscalarTamano(alto_fetch) : alto_fetch;
++        if (rec_w <= resuelta->ancho && rec_h <= resuelta->alto &&
++            (rec_w < resuelta->ancho || rec_h < resuelta->alto)) {
++          if (const ImagenDk* recortada = ResueltaRecortada(*resuelta, rec_w, rec_h)) {
++            resuelta = recortada;
++            // Looked at again on every draw: a resolve later in the frame must reach the copy.
++            valido_hasta = fotograma_ ? fotograma_ - 1 : 0;
++          }
+         }
+       }
+-      // Resolved textures report their size like any other (without it the shadow PCF taps collapse).
+-      ancho_out = resuelta->ancho;
+-      alto_out = resuelta->alto;
++      // Resolved textures report their guest size so denormalized fetches (uv * guestSize * invSize) stay in [0, 1].
++      ancho_out = guest_w;
++      alto_out = guest_h;
+       if (resuelta->profundidad) {
+         puntual = true;
+         // Fetched as 8_8_8_8 color: the bytes of the guest's depth word (RenderDk::BytesProfundidad), made at the
