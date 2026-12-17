@@ -4,6 +4,7 @@
 #include <set>
 #include <cstdlib>
 #include <cstdio>
+#include <algorithm>
 #include "shader_common.h"
 #include <stdexcept>
 
@@ -131,6 +132,44 @@ static constexpr std::pair<DeclUsage, size_t> INTERPOLATORS[] =
     , { DeclUsage::Color, 4 }
     , { DeclUsage::Color, 5 }
 };
+
+// The interpolators a shader declares: the fixed TexCoord/Color set, plus whatever else the container's own
+// interpolator table names (Tenchu Z declares normals there, and a body that reads iNormal0 needs the input
+// declared or the HLSL does not compile). The table is the same one the prologue loads registers from, so the
+// two can never disagree.
+static std::vector<std::pair<DeclUsage, size_t>> interpolatorList(const Shader* shader, bool isPixelShader)
+{
+    std::vector<std::pair<DeclUsage, size_t>> result(std::begin(INTERPOLATORS), std::end(INTERPOLATORS));
+
+    const uint32_t count = (shader->interpolatorInfo >> 5) & 0x1F;
+    for (uint32_t i = 0; i < count; i++)
+    {
+        union
+        {
+            Interpolator interpolator;
+            uint32_t value;
+        };
+
+        if (isPixelShader)
+        {
+            value = reinterpret_cast<const PixelShader*>(shader)->interpolators[i];
+        }
+        else
+        {
+            const auto vertexShader = reinterpret_cast<const VertexShader*>(shader);
+            value = vertexShader->vertexElementsAndInterpolators[vertexShader->field18 +
+                                                                 vertexShader->vertexElementCount + i];
+        }
+
+        // Bit-fields cannot bind to the pair's forwarding references, so copy them out first.
+        const DeclUsage usage = interpolator.usage;
+        const size_t usageIndex = size_t(interpolator.usageIndex);
+        const std::pair<DeclUsage, size_t> entry(usage, usageIndex);
+        if (std::find(result.begin(), result.end(), entry) == result.end())
+            result.push_back(entry);
+    }
+    return result;
+}
 
 static constexpr std::string_view TEXTURE_DIMENSIONS[] = 
 {
@@ -1331,7 +1370,7 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
     {
         out += "\tin float4 iPos : SV_Position,\n";
 
-        for (auto& [usage, usageIndex] : INTERPOLATORS)
+        for (auto& [usage, usageIndex] : interpolatorList(shader, true))
             println("\tin float4 i{0}{1} : {2}{1},", USAGE_VARIABLES[uint32_t(usage)], usageIndex, USAGE_SEMANTICS[uint32_t(usage)]);
 
         out += "\tin bool iFace : SV_IsFrontFace\n";
@@ -1389,7 +1428,7 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
 
         out += "\tout float4 oPos : SV_Position";
 
-        for (auto& [usage, usageIndex] : INTERPOLATORS)
+        for (auto& [usage, usageIndex] : interpolatorList(shader, false))
             print(",\n\tout float4 o{0}{1} : {2}{1}", USAGE_VARIABLES[uint32_t(usage)], usageIndex, USAGE_SEMANTICS[uint32_t(usage)]);
     }
 
@@ -1471,7 +1510,7 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
     if (!isPixelShader)
     {
 
-        for (auto& [usage, usageIndex] : INTERPOLATORS)
+        for (auto& [usage, usageIndex] : interpolatorList(shader, false))
             println("\to{}{} = 0.0;", USAGE_VARIABLES[uint32_t(usage)], usageIndex);
 
         out += "\n";
