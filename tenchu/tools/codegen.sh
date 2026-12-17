@@ -44,4 +44,5 @@ sed -e "s|@XEX@|$REL_XEX|; s|@GAME@|$REL_GAME|" "$RECOMP/tenchu_manifest.toml.in
 echo "== codegen (default.xex -> tenchu/recomp/generated/default)"
 (cd "$RECOMP" && "$REXGLUE" -f codegen tenchu_manifest.toml)
 ls "$RECOMP/generated/default/sources.cmake" >/dev/null
+python3 "$ROOT/tenchu/tools/fix_unresolved_branches.py" "$RECOMP/generated/default"
 echo "Done: $(ls "$RECOMP/generated/default"/*.cpp | wc -l) sources"

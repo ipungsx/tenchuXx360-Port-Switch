@@ -3,6 +3,11 @@
 # and merge gap pieces a parent function branches into.
 
 [functions]
+# 0x82591EA0: the analysis split the tail at 0x825921E8 (a bare cmpw/ble/epilogue with no prologue),
+# leaving the loop back-edge to 0x82591F2C outside every function. Real extent ends at 0x82592208.
+0x82591EA0 = { size = 0x368 }
+# ... and the piece it was split into is a chunk of it, not a function of its own.
+0x825921E8 = { parent = 0x82591EA0, size = 0x1C }
 # 0x8248D898: one 0xE60-frame function the analysis ran past its epilogue
 # (epilogue at 0x824D3500; the analysis also has 0x824D34B4+0x50) into 5.3 MB of following data.
 0x8248D898 = { size = 0x45C1C }
