@@ -11,3 +11,11 @@
 # 0x8248D898: one 0xE60-frame function the analysis ran past its epilogue
 # (epilogue at 0x824D3500; the analysis also has 0x824D34B4+0x50) into 5.3 MB of following data.
 0x8248D898 = { size = 0x45C1C }
+# 0x82596DA0: not a function. The analysis split it off sub_825967A0 because it is a branch target,
+# but its first instruction is stw (no prologue) and the instruction at 0x82596DA8 is "b 0x82596D64"
+# (0x4BFFFFBC, LK=0) -- a backward branch into its own parent. Codegen sees a branch leaving the
+# function and reports "Unresolved call from 0x82596DA8 to 0x82596D64".
+# WARNING: this entry does NOT take effect. Verified twice (this address and 0x825921E8): codegen
+# v0.10.0 parses [functions] size/parent but the emitted split is unchanged, byte for byte. The
+# override has to be honoured before the split is finalised in src/codegen -- tracked upstream.
+0x82596DA0 = { parent = 0x825967A0, size = 0x68 }
