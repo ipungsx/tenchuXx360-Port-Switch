@@ -3,8 +3,8 @@
 
     python3 tenchu/tools/stage_sd.py "Tenchu Z.iso" -o game
 
-Writes the disc's 147 files as they are laid out on the disc: default.xex and the di/Data tree (the .rpack/.spb
-level archives, the .xwb sound banks and the .wmv menu movies, about 3.84 GiB). It checks default.xex against the
+Writes the disc's 2131 files as they are laid out on the disc: default.xex and the DATA tree (the .xpr cutscene
+and level archives, the .xwb sound banks and the .wmv movies, about 4.4 GiB). It checks default.xex against the
 one this port's code was generated from, and can be stopped and run again (it resumes partial files). Copy the
 folder to sdmc:/switch/tenchu-nx/game/.
 
@@ -78,8 +78,8 @@ def main():
         names = {n.lower() for n, _, _ in files}
         if "default.xex" not in names:
             sys.exit("default.xex is not on this disc: is it Tenchu Z?")
-        if not any(n.startswith("di/data/") for n in names):
-            sys.exit("no di/Data/ tree on this disc: is it Tenchu Z?")
+        if not any(n.startswith("data/") for n in names):
+            sys.exit("no DATA/ tree on this disc: is it Tenchu Z?")
         if a.only:
             files = [x for x in files if any(fnmatch.fnmatch(x[0], g) for g in a.only)]
             if not files:
