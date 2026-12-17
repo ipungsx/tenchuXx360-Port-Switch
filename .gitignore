@@ -35,3 +35,6 @@ __pycache__/
 .vs/
 .vscode/
 .DS_Store
+
+# game data (disc content, never committed)
+game/

@@ -48,7 +48,7 @@ class CcoApp : public rex::ReXApp {
   using rex::ReXApp::ReXApp;
 
   static std::unique_ptr<rex::ui::WindowedApp> Create(rex::ui::WindowedAppContext& ctx) {
-    return std::unique_ptr<CcoApp>(new CcoApp(ctx, "cco", PPCImageConfig));
+    return std::unique_ptr<CcoApp>(new CcoApp(ctx, "tenchu", PPCImageConfig));
   }
 
  protected:

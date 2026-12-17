@@ -13,15 +13,17 @@ from io import BytesIO
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 IMAGE_BASE = 0x82000000
-RESOURCE = (0x833D2100, 0x67831)  # the "534507D2" resource of default.xex (XEX header 0x000002FF)
+VERSION = os.environ.get("TZ_VERSION", "0.2.1")
+# The XDBF resource is the last block of the image and its position moves with the title's XEX header
+# (0x83420000 for Tenchu Z), so find it by magic instead of trusting an offset.  # noqa: E501
 
 src = sys.argv[1]
 out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), "..", "assets", "icon.jpg")
 img = open(src, "rb").read()
-o = RESOURCE[0] - IMAGE_BASE
-d = img[o:o + RESOURCE[1]]
-if d[:4] != b"XDBF":
-    sys.exit("no XDBF resource where default.xex keeps it: is this Tenchu Z's image?")
+o = img.find(b"XDBF")
+if o < 0:
+    sys.exit("no XDBF resource in the image: is this Tenchu Z's default.xex?")
+d = img[o:]
 _, _, tbl_len, tbl_num, free_len, _ = struct.unpack_from(">4sIIIII", d, 0)
 data = 24 + tbl_len * 18 + free_len * 8
 png = None
@@ -54,8 +56,9 @@ def font(size):
     return ImageFont.load_default()
 
 
-draw.text((S // 2, 214), "DEAD ISLAND", font=font(32), fill=(225, 225, 225), anchor="mm")
-draw.text((S // 2, 241), "CRIMINAL ORIGINS", font=font(14), fill=(170, 40, 40), anchor="mm")
+draw.text((S // 2, 210), "TENCHU Z", font=font(34), fill=(225, 225, 225), anchor="mm")
+draw.text((S // 2, 236), "NINTENDO SWITCH", font=font(12), fill=(170, 40, 40), anchor="mm")
+draw.text((S // 2, 250), f"Ipungsx  v{VERSION}", font=font(11), fill=(150, 150, 150), anchor="mm")
 os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
 canvas.save(out, quality=92)
 print("wrote", out)
