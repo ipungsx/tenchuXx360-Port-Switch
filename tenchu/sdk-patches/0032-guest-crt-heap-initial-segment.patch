@@ -1,0 +1,13 @@
+diff --git a/src/kernel/crt/heap.cpp b/src/kernel/crt/heap.cpp
+index 1bebea9..bdf90a0 100644
+--- a/src/kernel/crt/heap.cpp
++++ b/src/kernel/crt/heap.cpp
+@@ -23,7 +23,7 @@ REXCVAR_DEFINE_BOOL(rexcrt_heap_enable, false, "crt",
+                     "Enable o1heap-backed CRT heap for RtlAllocateHeap/Free/Size/ReAlloc")
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+ 
+-REXCVAR_DEFINE_UINT32(rexcrt_heap_size_mb, 256, "crt", "Heap size in megabytes")
++REXCVAR_DEFINE_UINT32(rexcrt_heap_size_mb, 32, "crt", "Heap size in megabytes")
+     .lifecycle(rex::cvar::Lifecycle::kInitOnly)
+     .range(1, 2048);
+ 
