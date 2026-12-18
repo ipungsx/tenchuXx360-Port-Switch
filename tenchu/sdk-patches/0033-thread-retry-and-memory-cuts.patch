@@ -1,0 +1,112 @@
+diff --git a/src/system/xthread.cpp b/src/system/xthread.cpp
+index edd3682..deee27d 100644
+--- a/src/system/xthread.cpp
++++ b/src/system/xthread.cpp
+@@ -473,7 +473,7 @@ X_STATUS XThread::Create() {
+   params.stack_size = std::clamp<size_t>(creation_params_.stack_size, 1_MiB, 16_MiB);
+ #endif
+   params.create_suspended = true;
+-  thread_ = rex::thread::Thread::Create(params, [this]() {
++  auto cuerpo = [this]() {
+     rex::initialize_seh_thread();
+ #if REX_PLATFORM_SWITCH
+     RexSwitchSetCurrentThreadPriority(SwitchPriorityFor(guest_thread_, thread_name_));
+@@ -501,7 +501,14 @@ X_STATUS XThread::Create() {
+ 
+     // Release the self-reference to the thread.
+     ReleaseHandle();
+-  });
++  };
++  thread_ = rex::thread::Thread::Create(params, cuerpo);
++  // A refused pthread_create here is the title sitting black on its next scene, so ask again with less stack before
++  // giving up: the heap is what it is, and 128 KiB still runs a recompiled frame.
++  for (size_t menor = params.stack_size / 2; !thread_ && menor >= 128_KiB; menor /= 2) {
++    params.stack_size = menor;
++    thread_ = rex::thread::Thread::Create(params, cuerpo);
++  }
+ 
+   if (!thread_) {
+     // TODO(benvanik): translate error?
+diff --git a/src/x360/deko/destinos.cpp b/src/x360/deko/destinos.cpp
+index 5765bfe..d80736d 100644
+--- a/src/x360/deko/destinos.cpp
++++ b/src/x360/deko/destinos.cpp
+@@ -97,7 +97,7 @@ REXCVAR_DEFINE_INT32(switch_escala_resolucion, 100, "UI/Switch",
+                      "Internal resolution scale for 720p scene targets (applies at start): 100 = 720p (1280x720), "
+                      "83 = 600p (1056x594), 75 = 540p (960x540)")
+     .range(50, 100);
+-REXCVAR_DEFINE_INT32(nfsmw_dk_subida_mb, 32, "NFSMW",
++REXCVAR_DEFINE_INT32(nfsmw_dk_subida_mb, 16, "NFSMW",
+                      "deko3d: MB del anillo de subida por ranura de trabajo (vertices, indices, constantes y "
+                      "texturas). Si un fotograma no cabe se envia y sigue en la siguiente ranura")
+     .range(8, 128)
+@@ -113,7 +113,7 @@ REXCVAR_DEFINE_BOOL(nfsmw_dk_perfil_variantes, true, "NFSMW",
+                     "deko3d: en el fotograma medido, los dibujos a pantalla completa con texturas que se pueden repetir "
+                     "se dibujan ademas con el sampler 0, con texturas vacias de 1x1 y escribiendo solo el destino 0, "
+                     "antes de su copia real: que parte de su coste es el muestreo, la lectura o la salida");
+-REXCVAR_DEFINE_INT32(nfsmw_dk_geometria_mb, 64, "NFSMW",
++REXCVAR_DEFINE_INT32(nfsmw_dk_geometria_mb, 32, "NFSMW",
+                      "deko3d: MB para los vertices e indices que se repiten entre fotogramas (nfsmw_dk_geometria.h): "
+                      "un rango visto dos veces con el mismo contenido (XXH3) se queda y los dibujos siguientes lo usan "
+                      "sin copiarlo ni convertirlo. 0 = apagado, todo al anillo como antes")
+@@ -1294,6 +1294,23 @@ bool RenderDk::Copiar(const RegistrosCopia& reg) {
+           REXLOG_INFO("[deko3d] tiling: rect {}..{} {}..{} -> {:08X} at ({},{}) {}x{} textura {}x{}", x0, x1, y0, y1,
+                       reg.rb_copy_dest_base, dx, dy, ancho, alto, resuelta->imagen.ancho, resuelta->imagen.alto);
+         }
++        // A dump also takes the render target the copy reads: it says whether a wrong band is already in the source.
++        if (volcando_) {
++          VolcarResuelta(*destino_render, (info_color & 0xFFFu) | 0x80000000u, formato_color);
++        }
++        // The guest asks for the tile's depth clear after the left resolve but not after the right one, and the
++        // depth it leaves behind rejects the next pass's fragments wherever the last pass had something nearer:
++        // Tenchu Z kept the player's silhouette at the left edge of every frame that way (the nearest object of
++        // the right tile, standing exactly where the left tile draws). A tile is resolved once its pass is done,
++        // so the depth of a resolved tile is dead weight — clear it whatever the guest asked for.
++        if (!((reg.rb_copy_control >> 9) & 0x1)) {
++          static int clear_logs = 0;
++          if (clear_logs < 4) {
++            ++clear_logs;
++            REXLOG_INFO("[deko3d] profundidad del tile limpiada tras resolver (el invitado no la pidio)");
++          }
++          BorrarProfundidad(reg, pitch);
++        }
+       }
+       // A scene larger than its resolved texture (an internal resolution above the front buffer's) is shrunk with
+       // a linear blit, as the Vulkan path does; otherwise it is copied texel for texel.
+@@ -2330,6 +2347,7 @@ bool RenderDk::Presentar(rex::ui::Presenter* presentador, const TexturaSwap& swa
+   // The front buffer is still in its render target (and the texture was not written): painted from there.
+   const bool desde_destino = frontal_.pendiente && frontal_.base == base;
+   const ImagenDk* origen = desde_destino ? frontal_.destino : TexturaResuelta(base);
++  const bool exacto_swap = origen != nullptr;
+   if (!origen && !desde_destino) {
+     // Fallback: the Swap's frontbuffer address matched no resolved texture. Some titles (e.g. Halo 3) present
+     // from an address the Swap's fetch constant does not point at, so the exact lookup finds nothing and the
+@@ -2343,6 +2361,13 @@ bool RenderDk::Presentar(rex::ui::Presenter* presentador, const TexturaSwap& swa
+       }
+     }
+   }
++  static int pres_logs = 0;
++  if (pres_logs < 6) {
++    ++pres_logs;
++    REXLOG_INFO("[deko3d] presentar: swap {:08X} {} {}x{}", base,
++                exacto_swap ? "coincide" : "sin coincidencia, el mas reciente", origen ? origen->ancho : 0,
++                origen ? origen->alto : 0);
++  }
+   const uint32_t ancho_origen = desde_destino ? frontal_.ancho : (origen ? origen->ancho : 0);
+   const uint32_t alto_origen = desde_destino ? frontal_.alto : (origen ? origen->alto : 0);
+   if (!origen) {
+@@ -2914,6 +2939,14 @@ void RenderDk::TerminarVolcado() {
+     copias[n].assign(volcado_cpu_ + e.offset, volcado_cpu_ + e.offset + size_t(e.ancho) * e.alto * e.bpp);
+   }
+   REXLOG_INFO("[deko3d] volcado: {} texturas resueltas copiadas, se escriben en {}", volcado_.size(), carpeta.string());
++  // The bytes are out, so the 48 MB staging block goes back to the system instead of waiting for a dump that may
++  // never come: this machine is tight enough that the guest already failed to create a thread with C0000017.
++  if (volcado_bloque_) {
++    dkMemBlockDestroy(volcado_bloque_);
++    volcado_bloque_ = nullptr;
++    volcado_cpu_ = nullptr;
++    volcado_gpu_ = 0;
++  }
+   EncolarEscrituraSd([entradas = std::move(volcado_), copias = std::move(copias), carpeta]() {
+   char nombre[128];
+   for (size_t n = 0; n < entradas.size(); ++n) {
