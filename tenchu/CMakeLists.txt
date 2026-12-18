@@ -28,6 +28,10 @@ set(TZ_SOURCES
 )
 if(REXGLUE_SWITCH_DEKO3D)
     list(APPEND TZ_SOURCES src/tz_gpu.cpp)
+else()
+    list(APPEND TZ_SOURCES src/tz_host_cvars.cpp)
+    enable_language(C)
+    list(APPEND TZ_SOURCES ${REXSDK_DIR}/thirdparty/xxHash/xxhash.c)
 endif()
 
 add_executable(tenchu ${TZ_SOURCES})
@@ -43,7 +47,7 @@ endif()
 target_include_directories(tenchu PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../shaders
                            ${REXSDK_DIR}/thirdparty/xxHash)
 
-set(TZ_VERSION "0.2.2")
+set(TZ_VERSION "0.2.8")
 execute_process(COMMAND git rev-parse --short=10 HEAD WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
                 OUTPUT_VARIABLE TZ_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 if(NOT TZ_COMMIT)

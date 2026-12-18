@@ -47,7 +47,7 @@ set(TZ_GUEST_SOURCES ${GENERATED_SOURCES})
 set_source_files_properties(${TZ_GUEST_SOURCES} PROPERTIES COMPILE_OPTIONS "${REXGLUE_RECOMP_OPTIONS}")
 # tenchu_register.cpp is one function of ~92,000 SetFunction calls, run once at boot: GCC at -O3 spent over an
 # hour on it. Unoptimized it builds in minutes and costs nothing at run time.
-set_property(SOURCE "${TZ_TREE}/tenchu_register.cpp" APPEND PROPERTY COMPILE_OPTIONS -O0)
+# set_property(SOURCE "${TZ_TREE}/tenchu_register.cpp" APPEND PROPERTY COMPILE_OPTIONS -O0)
 list(LENGTH TZ_GUEST_SOURCES _di_n)
 message(STATUS "tenchu: ${_di_n} recompiled sources from ${TZ_GEN_DIR}")
 

@@ -29,7 +29,7 @@
 #define XXH_INLINE_ALL
 #include <xxhash.h>
 
-namespace cco::shaders {
+namespace tz::shaders {
 namespace {
 
 using rex::x360::ElementoVertice;
@@ -407,33 +407,43 @@ const EntradaShader* Biblioteca::Identificar(bool vertices, uint32_t fisica,
     if (!elegido && vertices) {
       if (auto c = d.candidatos.find({vertices, uint32_t(microcodigo.size())}); c != d.candidatos.end()) {
         size_t mejor = SIZE_MAX, segundo = SIZE_MAX;
+        size_t mejor_fetch = SIZE_MAX, segundo_fetch = SIZE_MAX;
         const EntradaShader* candidato = nullptr;
         for (uint32_t indice : c->second) {
           const EntradaShader& e = d.entradas[indice];
-          std::vector<bool> fetch(microcodigo.size(), false);
+          std::vector<uint8_t> fetch_pos(microcodigo.size(), 3);
           for (const ElementoVertice& el : e.elementos) {
-            for (size_t j = 0; j < 3; ++j) fetch[size_t(el.instruccion) * 3 + j] = true;
+            for (size_t j = 0; j < 3; ++j) fetch_pos[size_t(el.instruccion) * 3 + j] = uint8_t(j);
           }
           size_t distintas = 0;
+          size_t distintas_fetch = 0;
           for (size_t w = 0; w < microcodigo.size() && distintas <= mejor; ++w) {
-            if (fetch[w]) continue;
-            uint32_t a = microcodigo[w], b = e.microcodigo[w];
-            distintas += a != b;
+            if (fetch_pos[w] < 3) {
+              const uint32_t mask = kFetchConserva[fetch_pos[w]];
+              distintas_fetch += (microcodigo[w] & mask) != (e.microcodigo[w] & mask);
+              continue;
+            }
+            distintas += microcodigo[w] != e.microcodigo[w];
           }
-          if (distintas < mejor) {
+          const bool es_mejor = (distintas < mejor) || (distintas == mejor && distintas_fetch < mejor_fetch);
+          if (es_mejor) {
             segundo = mejor;
+            segundo_fetch = mejor_fetch;
             mejor = distintas;
+            mejor_fetch = distintas_fetch;
             candidato = &e;
-          } else if (distintas < segundo) {
+          } else if (distintas < segundo || (distintas == segundo && distintas_fetch < segundo_fetch)) {
             segundo = distintas;
+            segundo_fetch = distintas_fetch;
           }
         }
-        if (candidato && mejor <= std::max<size_t>(3, microcodigo.size() / 8) && mejor < segundo) {
+        const bool ganador = (mejor < segundo) || (mejor == segundo && (mejor_fetch < segundo_fetch || mejor == 0));
+        if (candidato && mejor <= std::max<size_t>(3, microcodigo.size() / 8) && ganador) {
           elegido = candidato;
           parecido = true;
           if (d.avisos_parecido++ < kMaxAvisos) {
-            REXLOG_WARN("[shaders] VS at {:08X} taken as n{} by similarity: {} words differ (next best {})", fisica,
-                        candidato->numero, mejor, segundo);
+            REXLOG_WARN("[shaders] VS at {:08X} taken as n{} by similarity: {} words differ (fetch {}, next best {}/{})",
+                        fisica, candidato->numero, mejor, mejor_fetch, segundo, segundo_fetch);
           }
           d.aprendidas[huella] = elegido;  // later loads of it: step 2
         }
@@ -460,4 +470,4 @@ Biblioteca& Global() {
   return biblioteca;
 }
 
-}  // namespace cco::shaders
+}  // namespace tz::shaders

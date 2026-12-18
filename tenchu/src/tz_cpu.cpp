@@ -18,7 +18,7 @@ REXCVAR_DEFINE_BOOL(tz_msr_cerrojo_global, false, "DI",
                     "mtmsrd regions of the recompiled code as one process-wide mutex, as the codegen makes them. "
                     "false = per-thread state (the atomics are already compare-and-swap)");
 
-namespace cco::cpu {
+namespace tz::cpu {
 
 void Configurar() {
 #if !TZ_DEPURACION
@@ -48,7 +48,7 @@ void InformarSistema() {
 #endif
 }
 
-}  // namespace cco::cpu
+}  // namespace tz::cpu
 
 // The PCH declares the check hook of patch_local_regs.py; that pass is off in this port for now.
 extern "C" void tz_regcheck_fail(const char*, const char*, int, const char*, const uint64_t*, const PPCContext*) {}

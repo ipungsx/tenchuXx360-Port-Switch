@@ -18,6 +18,7 @@
 
 #include <xxhash.h>
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -32,17 +33,21 @@ std::mutex g_mutex;
 std::unordered_set<uint64_t> g_seen;
 std::filesystem::path g_dir;
 uint32_t g_written = 0;
-bool g_checked = false;
-bool g_enabled = false;
+std::atomic<bool> g_checked{false};
+std::atomic<bool> g_enabled{false};
 
 bool Enabled() {
-  if (!g_checked) {
-    std::error_code ec;
-    g_enabled = std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "dump_shaders.flag", ec);
-    g_checked = true;
-    if (g_enabled) REXLOG_INFO("[shaders] dumping to shaders_dump/");
+  if (!g_checked.load(std::memory_order_acquire)) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (!g_checked.load(std::memory_order_relaxed)) {
+      std::error_code ec;
+      const bool has_flag = std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "dump_shaders.flag", ec);
+      g_enabled.store(has_flag, std::memory_order_release);
+      g_checked.store(true, std::memory_order_release);
+      if (has_flag) REXLOG_INFO("[shaders] dumping to shaders_dump/");
+    }
   }
-  return g_enabled;
+  return g_enabled.load(std::memory_order_acquire);
 }
 
 // 'TZMD', version, stage, physical address, word count, bytes of the container kept after the microcode.
@@ -65,7 +70,7 @@ uint32_t LeerBE(const uint8_t* p) {
 
 }  // namespace
 
-namespace cco::shaders {
+namespace tz::shaders {
 
 void DumpMicrocode(bool vertices, uint32_t fisica, const uint8_t* crudo,
                    const std::vector<uint32_t>& microcodigo) {
@@ -130,4 +135,17 @@ void DumpMicrocode(bool vertices, uint32_t fisica, const uint8_t* crudo,
   }
 }
 
-}  // namespace cco::shaders
+bool VolcadoActivo() { return Enabled(); }
+
+bool AlternarVolcado() {
+  const bool actual = Enabled();
+  std::lock_guard<std::mutex> lock(g_mutex);
+  const bool nuevo = !actual;
+  if (nuevo) g_seen.clear();
+  g_enabled.store(nuevo, std::memory_order_release);
+  g_checked.store(true, std::memory_order_release);
+  REXLOG_INFO("[shaders] runtime dump {}", nuevo ? "ENABLED -> shaders_dump/" : "DISABLED");
+  return nuevo;
+}
+
+}  // namespace tz::shaders

@@ -162,7 +162,7 @@ REXCVAR_DEFINE_BOOL(tz_perfil_pilas, true, "DS2",
                     "(rex_perfil.log), algo mas lento");
 #endif
 
-namespace cco::gpu {
+namespace tz::gpu {
 namespace {
 
 // The gamma ramp D3DDevice_SetGammaRamp left (tz_cpu.cpp hooks it), waiting for the ring thread's next present.
@@ -316,7 +316,7 @@ class RingGraphicsSystem final : public rex::system::IGraphicsSystem {
       if (hide_glow_) REXLOG_INFO("[gpu] sin_resplandor.flag: lamp glows and coronas are not drawn");
     }
     // Before the game creates its shaders (the create hooks look the containers up in it).
-    cco::shaders::Global().Cargar(rex::filesystem::GetExecutableFolder() / "tz_shaders.dslib");
+    tz::shaders::Global().Cargar(rex::filesystem::GetExecutableFolder() / "tz_shaders.dslib");
 #endif
     last_report_ = Clock::now();
     vblank_thread_ = rex::system::object_ref<rex::system::XHostThread>(new rex::system::XHostThread(
@@ -515,7 +515,7 @@ class RingGraphicsSystem final : public rex::system::IGraphicsSystem {
       return false;
     }
     destinos_ = rex::x360::CrearDestinosDeko3d(
-        static_cast<rex::deko3d::ProveedorDeko3d*>(provider_.get()), memory_, cco::menu::Hooks());
+        static_cast<rex::deko3d::ProveedorDeko3d*>(provider_.get()), memory_, tz::menu::Hooks());
     if (destinos_) {
       REXLOG_INFO("[gpu] deko3d renderer backend up (minimal renderer: draws, resolves and the Swap's frontbuffer)");
     }
@@ -637,7 +637,7 @@ class RingGraphicsSystem final : public rex::system::IGraphicsSystem {
     reg_mem_waits_ = 0;
     reg_mem_wait_ns_ = 0;
 #if TZ_DEKO3D
-    const cco::shaders::Estadisticas s = cco::shaders::Global().estadisticas();
+    const tz::shaders::Estadisticas s = tz::shaders::Global().estadisticas();
     REXLOG_INFO("[gpu] shaders: {} loads (address {}, address refused {}, learned {}, microcode {}, similar {}, "
                 "unknown {}); objects {} ({} not in the library, {} without a microcode address)",
                 s.cargas, s.por_direccion, s.direccion_rechazada, s.por_aprendizaje, s.por_microcodigo,
@@ -1195,9 +1195,9 @@ class RingGraphicsSystem final : public rex::system::IGraphicsSystem {
 
   // An IM_LOAD / IM_LOAD_IMMEDIATE of type 0 (VS) or 1 (PS), its microcode in microcode_ (host order).
   void ShaderLoaded(uint32_t type, uint32_t physical) {
-    cco::shaders::DumpMicrocode(type == 0, physical,
+    tz::shaders::DumpMicrocode(type == 0, physical,
                                 physical ? memory_->TranslatePhysical(physical) : nullptr, microcode_);
-    const rex::x360::EntradaShader* entry = cco::shaders::Global().Identificar(type == 0, physical, microcode_);
+    const rex::x360::EntradaShader* entry = tz::shaders::Global().Identificar(type == 0, physical, microcode_);
     if (type == 1) {
       ps_ = entry;
       return;
@@ -2266,4 +2266,4 @@ void PonerRampaGamma(const uint8_t* rampa_be) {
   g_rampa_nueva = true;
 }
 
-}  // namespace cco::gpu
+}  // namespace tz::gpu

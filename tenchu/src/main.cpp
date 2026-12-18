@@ -6,4 +6,4 @@
 #include "tz_app.h"
 
 // The project name the code was generated against (recomp/tenchu_manifest.toml).
-REX_DEFINE_APP(tenchu, CcoApp::Create)
+REX_DEFINE_APP(tenchu, TenchuApp::Create)

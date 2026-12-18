@@ -18,7 +18,7 @@
 #include <rex/system/xcontent.h>
 #include <toml++/toml.hpp>
 
-namespace cco::achievements {
+namespace tz::achievements {
 
 void WriteNames() {
   rex::system::KernelState* ks = rex::system::kernel_state();
@@ -94,14 +94,14 @@ void WriteNames() {
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
     out << text.str();
     if (!out.good()) {
-      REXLOG_WARN("cco: could not write {}", tmp.string());
+      REXLOG_WARN("tz: could not write {}", tmp.string());
       return;
     }
   }
   std::filesystem::remove(path, ec);
   std::filesystem::rename(tmp, path, ec);
-  REXLOG_INFO("cco: {} achievements written to {}{}", entries.size(), path.string(),
+  REXLOG_INFO("tz: {} achievements written to {}{}", entries.size(), path.string(),
               ec ? " (rename failed: " + ec.message() + ")" : "");
 }
 
-}  // namespace cco::achievements
+}  // namespace tz::achievements

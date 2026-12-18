@@ -43,19 +43,19 @@ REXCVAR_DEFINE_INT32(tz_gpu_portatil_mhz, 460, "DI",
 
 REXCVAR_DEFINE_STRING(tz_game_dir, "", "DI", "Extracted disc folder. Empty: game/ next to the executable.");
 
-class CcoApp : public rex::ReXApp {
+class TenchuApp : public rex::ReXApp {
  public:
   using rex::ReXApp::ReXApp;
 
   static std::unique_ptr<rex::ui::WindowedApp> Create(rex::ui::WindowedAppContext& ctx) {
-    return std::unique_ptr<CcoApp>(new CcoApp(ctx, "tenchu", PPCImageConfig));
+    return std::unique_ptr<TenchuApp>(new TenchuApp(ctx, "tenchu", PPCImageConfig));
   }
 
  protected:
 #if TZ_DEKO3D
   // No Xenos emulation plugin in the deko3d build: tz_gpu.cpp answers the game's Direct3D and reads its ring.
   void OnPreSetup(rex::RuntimeConfig& config) override {
-    if (!config.graphics) config.graphics = cco::gpu::CreateGraphicsSystem();
+    if (!config.graphics) config.graphics = tz::gpu::CreateGraphicsSystem();
   }
 #endif
 
@@ -78,8 +78,8 @@ class CcoApp : public rex::ReXApp {
   }
 
   void OnPostInitLogging() override {
-    cco::cpu::InformarSistema();
-    cco::menu::CargarOpciones();  // the options menu's saved choices, over cco.toml (before the cvars are final)
+    tz::cpu::InformarSistema();
+    tz::menu::CargarOpciones();  // the options menu's saved choices, over tz.toml (before the cvars are final)
     DefaultFlag("input_vibracion", "true");
     DefaultFlag("input_vibracion_fuerza", "0.5");
 #if !TZ_DEKO3D
@@ -100,8 +100,8 @@ class CcoApp : public rex::ReXApp {
   }
 
   void OnPreLaunchModule() override {
-    cco::cpu::Configurar();
-    cco::menu::Instalar();
+    tz::cpu::Configurar();
+    tz::menu::Instalar();
 #if defined(__SWITCH__)
     if (const int32_t mhz = REXCVAR_GET(tz_gpu_portatil_mhz); mhz > 0) {
       RexSwitchApmPedirGpuMhz(mhz);
@@ -112,7 +112,7 @@ class CcoApp : public rex::ReXApp {
 
   void OnPostLaunchModule(rex::system::XThread* thread) override {
     (void)thread;
-    cco::achievements::WriteNames();
+    tz::achievements::WriteNames();
   }
 
   // No achievement toast: on the Switch it moves presentation to the UI thread (ds2-nx, ds3-nx).

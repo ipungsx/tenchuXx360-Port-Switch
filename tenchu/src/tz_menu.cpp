@@ -6,6 +6,7 @@
 // B closes. The GPU clock and the texture filtering are read when the game starts, so they apply at the next start.
 
 #include "tz_menu.h"
+#include "tz_shaders.h"
 
 #include <algorithm>
 #include <array>
@@ -42,11 +43,12 @@ REXCVAR_DECLARE(bool, switch_contador_fps);              // sdk/src/input/switch
 REXCVAR_DECLARE(int32_t, switch_fsr1);                   // sdk/src/ui/deko3d/presentador.cpp
 REXCVAR_DECLARE(int32_t, switch_escala_resolucion);      // sdk/src/x360/deko/destinos.cpp
 
-namespace cco::menu {
+namespace tz::menu {
 namespace {
 
 #if defined(__SWITCH__)
 constexpr uint64_t kCombinacion = HidNpadButton_ZL | HidNpadButton_ZR | HidNpadButton_Minus;
+constexpr uint64_t kVolcarShaders = HidNpadButton_ZL | HidNpadButton_ZR | HidNpadButton_Left;
 constexpr uint64_t kArriba = HidNpadButton_Up | HidNpadButton_StickLUp;
 constexpr uint64_t kAbajo = HidNpadButton_Down | HidNpadButton_StickLDown;
 constexpr uint64_t kIzquierda = HidNpadButton_Left | HidNpadButton_StickLLeft;
@@ -54,8 +56,8 @@ constexpr uint64_t kDerecha = HidNpadButton_Right | HidNpadButton_StickLRight;
 constexpr uint64_t kAceptar = HidNpadButton_A;
 constexpr uint64_t kCerrar = HidNpadButton_B;
 #else
-constexpr uint64_t kCombinacion = 0, kArriba = 0, kAbajo = 0, kIzquierda = 0, kDerecha = 0, kAceptar = 0,
-                   kCerrar = 0;
+constexpr uint64_t kCombinacion = 0, kVolcarShaders = 0, kArriba = 0, kAbajo = 0, kIzquierda = 0, kDerecha = 0,
+                   kAceptar = 0, kCerrar = 0;
 #endif
 
 // One row: its values as shown and as saved, which one is current, and how to apply one.
@@ -153,6 +155,7 @@ struct Estado {
   bool abierto = false;
   size_t fila = 0;
   std::string aviso;
+  uint32_t toast_ticks = 0;
   std::array<uint64_t, 8> antes{};
 };
 Estado& ElEstado() {
@@ -170,7 +173,7 @@ std::string Relleno(std::string s, size_t ancho) {
 void Pintar(const Estado& e) {
   const auto& filas = Filas();
   std::vector<std::string> lineas;
-  lineas.push_back("\x02" "DEAD ISLAND - SETTINGS");
+  lineas.push_back("\x02" "TENCHU Z - SETTINGS");
   lineas.push_back("");
   for (size_t i = 0; i < filas.size(); ++i) {
     const Fila& f = filas[i];
@@ -182,6 +185,7 @@ void Pintar(const Estado& e) {
   lineas.push_back("");
   lineas.push_back("\x03" " ! APPLIES AT THE NEXT START. DOCKED GPU: 768 MHZ");
   lineas.push_back("\x03" " UP/DOWN: ROW  LEFT/RIGHT: CHANGE  A: SAVE  B: CLOSE");
+  lineas.push_back("\x03" " ZL+ZR+LEFT: TOGGLE SHADER DUMP");
   if (!e.aviso.empty()) lineas.push_back("\x02 " + e.aviso);
   rex::ui::FijarSuperposicion(std::move(lineas));
 }
@@ -189,7 +193,7 @@ void Pintar(const Estado& e) {
 bool Guardar() {
   FILE* f = std::fopen(Fichero().string().c_str(), "w");
   if (!f) return false;
-  bool ok = std::fprintf(f, "# tenchu-nx: the options menu's choices (ZL + ZR + Minus). Read at start, over cco.toml.\n") > 0;
+  bool ok = std::fprintf(f, "# tenchu-nx: the options menu's choices (ZL + ZR + Minus). Read at start, over tz.toml.\n") > 0;
   for (const Fila& fila : Filas()) {
     const size_t v = std::min(fila.Indice(), fila.valores.size() - 1);
     ok = std::fprintf(f, "%s = %s\n", fila.cvar, fila.valores[v].c_str()) > 0 && ok;
@@ -204,10 +208,21 @@ bool Filtro(size_t ranura, uint64_t botones) {
   const uint64_t nuevos = botones & ~e.antes[s];
   e.antes[s] = botones;
   if (!e.abierto) {
-    if ((botones & kCombinacion) != kCombinacion || !(nuevos & kCombinacion)) return false;
+    if (e.toast_ticks > 0 && --e.toast_ticks == 0) {
+      rex::ui::FijarSuperposicion({});
+    }
+    if (kVolcarShaders && (botones & kVolcarShaders) == kVolcarShaders && (nuevos & kVolcarShaders)) {
+      const bool activo = tz::shaders::AlternarVolcado();
+      e.toast_ticks = 120;
+      rex::ui::FijarSuperposicion(
+          {activo ? "\x02TENCHU Z - SHADER DUMP: ON (shaders_dump/)" : "\x02TENCHU Z - SHADER DUMP: OFF"});
+      return true;
+    }
+    if (!kCombinacion || (botones & kCombinacion) != kCombinacion || !(nuevos & kCombinacion)) return false;
     e.abierto = true;
+    e.toast_ticks = 0;
     e.aviso.clear();
-    REXLOG_INFO("cco: menu de opciones abierto");
+    REXLOG_INFO("tz: menu de opciones abierto");
     Pintar(e);
     return true;
   }
@@ -215,7 +230,7 @@ bool Filtro(size_t ranura, uint64_t botones) {
   if (nuevos & kCerrar) {
     e.abierto = false;
     rex::ui::FijarSuperposicion({});
-    REXLOG_INFO("cco: menu de opciones cerrado");
+    REXLOG_INFO("tz: menu de opciones cerrado");
     return true;
   }
   if (nuevos & (kArriba | kAbajo)) {
@@ -233,14 +248,14 @@ bool Filtro(size_t ranura, uint64_t botones) {
       } else {
         f.aplicar(nuevo);
       }
-      REXLOG_INFO("cco: opcion {} = {}", f.nombre, f.textos[nuevo]);
+      REXLOG_INFO("tz: opcion {} = {}", f.nombre, f.textos[nuevo]);
     }
     e.aviso = f.al_reiniciar ? "SAVE (A) AND RESTART THE GAME FOR THIS ONE" : "";
     Pintar(e);
   } else if (nuevos & kAceptar) {
     const bool ok = Guardar();
     e.aviso = ok ? "SAVED" : "COULD NOT SAVE (SD CARD?)";
-    REXLOG_INFO("cco: opciones guardadas en {} ({})", Fichero().string(), ok ? "ok" : "FALLO");
+    REXLOG_INFO("tz: opciones guardadas en {} ({})", Fichero().string(), ok ? "ok" : "FALLO");
     Pintar(e);
   }
   return true;  // the game does not see the controller while the menu is open
@@ -269,7 +284,7 @@ void CargarOpciones() {
   std::error_code ec;
   if (!std::filesystem::exists(Fichero(), ec)) return;
   rex::cvar::LoadConfig(Fichero());
-  REXLOG_INFO("cco: opciones de {} (GPU portatil {} MHz, resolucion {}%, anisotropico {}, FXAA {}, FSR1 {}, grano {}, "
+  REXLOG_INFO("tz: opciones de {} (GPU portatil {} MHz, resolucion {}%, anisotropico {}, FXAA {}, FSR1 {}, grano {}, "
               "luz volumetrica {}, brillo {}, gamma {})",
               Fichero().string(), REXCVAR_GET(tz_gpu_portatil_mhz), REXCVAR_GET(switch_escala_resolucion),
               REXCVAR_GET(nfsmw_nativo_anisotropico), REXCVAR_GET(tz_fxaa), REXCVAR_GET(switch_fsr1),
@@ -278,8 +293,10 @@ void CargarOpciones() {
 }
 
 void Instalar() {
+#ifdef TZ_DEKO3D
   rex::input::FijarFiltroMando(&Filtro);
-  REXLOG_INFO("cco: menu de opciones con ZL + ZR + Menos");
+#endif
+  REXLOG_INFO("tz: menu de opciones con ZL + ZR + Menos");
 }
 
 rex::x360::RenderHooks& Hooks() {
@@ -287,4 +304,4 @@ rex::x360::RenderHooks& Hooks() {
   return ganchos;
 }
 
-}  // namespace cco::menu
+}  // namespace tz::menu

@@ -2,7 +2,7 @@
 
 #pragma once
 
-namespace cco::cpu {
+namespace tz::cpu {
 
 // Before the game's first thread runs: reads tz_msr_cerrojo_global.
 void Configurar();
@@ -11,4 +11,4 @@ void Configurar();
 // the top of the log: what a player's log needs to say before anything else.
 void InformarSistema();
 
-}  // namespace cco::cpu
+}  // namespace tz::cpu

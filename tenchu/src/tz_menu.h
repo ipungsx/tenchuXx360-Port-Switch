@@ -8,9 +8,9 @@ namespace rex {
 class Runtime;
 }
 
-namespace cco::menu {
+namespace tz::menu {
 
-// The saved choices (tz_opciones.toml next to the NRO), applied over cco.toml. Called before the cvars are final:
+// The saved choices (tz_opciones.toml next to the NRO), applied over tz.toml. Called before the cvars are final:
 // the GPU clock and the texture filtering only take effect at start.
 void CargarOpciones();
 
@@ -20,4 +20,4 @@ void Instalar();
 // The renderer's image settings from the menu: FXAA, brightness and gamma in the output pass.
 rex::x360::RenderHooks& Hooks();
 
-}  // namespace cco::menu
+}  // namespace tz::menu

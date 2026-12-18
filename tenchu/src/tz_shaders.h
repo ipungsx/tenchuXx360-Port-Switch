@@ -29,7 +29,7 @@ namespace rex::memory {
 class Memory;
 }
 
-namespace cco::shaders {
+namespace tz::shaders {
 
 struct Estadisticas {
   uint64_t cargas = 0;          // IM_LOAD / IM_LOAD_IMMEDIATE of a shader
@@ -70,12 +70,14 @@ class Biblioteca {
   std::unique_ptr<Datos> datos_;
 };
 
-// Writes a load's microcode and its container's physical half to shaders_dump/ when dump_shaders.flag
-// sits next to the NRO. Ring thread.
+// Writes a load's microcode and its container's physical half to shaders_dump/ when enabled
+// (dump_shaders.flag next to the NRO or toggled via ZL + ZR + Left D-Pad). Ring thread.
 void DumpMicrocode(bool vertices, uint32_t fisica, const uint8_t* crudo,
                    const std::vector<uint32_t>& microcodigo);
+bool AlternarVolcado();
+bool VolcadoActivo();
 
 // The one the game uses: loaded by the graphics system, fed by the create hooks.
 Biblioteca& Global();
 
-}  // namespace cco::shaders
+}  // namespace tz::shaders
