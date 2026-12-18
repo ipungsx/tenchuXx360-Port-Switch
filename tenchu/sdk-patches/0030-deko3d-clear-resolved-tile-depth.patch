@@ -1,0 +1,50 @@
+diff --git a/src/x360/deko/destinos.cpp b/src/x360/deko/destinos.cpp
+index 5765bfe..4d04525 100644
+--- a/src/x360/deko/destinos.cpp
++++ b/src/x360/deko/destinos.cpp
+@@ -1294,6 +1294,23 @@ bool RenderDk::Copiar(const RegistrosCopia& reg) {
+           REXLOG_INFO("[deko3d] tiling: rect {}..{} {}..{} -> {:08X} at ({},{}) {}x{} textura {}x{}", x0, x1, y0, y1,
+                       reg.rb_copy_dest_base, dx, dy, ancho, alto, resuelta->imagen.ancho, resuelta->imagen.alto);
+         }
++        // A dump also takes the render target the copy reads: it says whether a wrong band is already in the source.
++        if (volcando_) {
++          VolcarResuelta(*destino_render, (info_color & 0xFFFu) | 0x80000000u, formato_color);
++        }
++        // The guest asks for the tile's depth clear after the left resolve but not after the right one, and the
++        // depth it leaves behind rejects the next pass's fragments wherever the last pass had something nearer:
++        // Tenchu Z kept the player's silhouette at the left edge of every frame that way (the nearest object of
++        // the right tile, standing exactly where the left tile draws). A tile is resolved once its pass is done,
++        // so the depth of a resolved tile is dead weight — clear it whatever the guest asked for.
++        if (!((reg.rb_copy_control >> 9) & 0x1)) {
++          static int clear_logs = 0;
++          if (clear_logs < 4) {
++            ++clear_logs;
++            REXLOG_INFO("[deko3d] profundidad del tile limpiada tras resolver (el invitado no la pidio)");
++          }
++          BorrarProfundidad(reg, pitch);
++        }
+       }
+       // A scene larger than its resolved texture (an internal resolution above the front buffer's) is shrunk with
+       // a linear blit, as the Vulkan path does; otherwise it is copied texel for texel.
+@@ -2330,6 +2347,7 @@ bool RenderDk::Presentar(rex::ui::Presenter* presentador, const TexturaSwap& swa
+   // The front buffer is still in its render target (and the texture was not written): painted from there.
+   const bool desde_destino = frontal_.pendiente && frontal_.base == base;
+   const ImagenDk* origen = desde_destino ? frontal_.destino : TexturaResuelta(base);
++  const bool exacto_swap = origen != nullptr;
+   if (!origen && !desde_destino) {
+     // Fallback: the Swap's frontbuffer address matched no resolved texture. Some titles (e.g. Halo 3) present
+     // from an address the Swap's fetch constant does not point at, so the exact lookup finds nothing and the
+@@ -2343,6 +2361,13 @@ bool RenderDk::Presentar(rex::ui::Presenter* presentador, const TexturaSwap& swa
+       }
+     }
+   }
++  static int pres_logs = 0;
++  if (pres_logs < 6) {
++    ++pres_logs;
++    REXLOG_INFO("[deko3d] presentar: swap {:08X} {} {}x{}", base,
++                exacto_swap ? "coincide" : "sin coincidencia, el mas reciente", origen ? origen->ancho : 0,
++                origen ? origen->alto : 0);
++  }
+   const uint32_t ancho_origen = desde_destino ? frontal_.ancho : (origen ? origen->ancho : 0);
+   const uint32_t alto_origen = desde_destino ? frontal_.alto : (origen ? origen->alto : 0);
+   if (!origen) {
