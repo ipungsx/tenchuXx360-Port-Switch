@@ -1,0 +1,52 @@
+diff --git a/src/x360/deko/destinos.cpp b/src/x360/deko/destinos.cpp
+index 5765bfe..43bd2e5 100644
+--- a/src/x360/deko/destinos.cpp
++++ b/src/x360/deko/destinos.cpp
+@@ -1294,6 +1294,10 @@ bool RenderDk::Copiar(const RegistrosCopia& reg) {
+           REXLOG_INFO("[deko3d] tiling: rect {}..{} {}..{} -> {:08X} at ({},{}) {}x{} textura {}x{}", x0, x1, y0, y1,
+                       reg.rb_copy_dest_base, dx, dy, ancho, alto, resuelta->imagen.ancho, resuelta->imagen.alto);
+         }
++        // A dump also takes the render target the copy reads: it says whether a wrong band is already in the source.
++        if (volcando_) {
++          VolcarResuelta(*destino_render, (info_color & 0xFFFu) | 0x80000000u, formato_color);
++        }
+       }
+       // A scene larger than its resolved texture (an internal resolution above the front buffer's) is shrunk with
+       // a linear blit, as the Vulkan path does; otherwise it is copied texel for texel.
+@@ -1343,6 +1347,14 @@ bool RenderDk::Copiar(const RegistrosCopia& reg) {
+             dkCmdBufCopyImage(cmd, &origen_vista, &a, &destino_vista, &b, 0);
+           }
+         }
++        // The next pass renders over the target this copy just read: its writes must not start before these reads
++        // are done (write-after-read), or the copy lands with part of the next tile in it (Tenchu Z: the right
++        // tile first 64 columns turned up at the left edge of the composed frame).
++        if (uint32_t(x1 - x0) * 2 == (reg.rb_copy_dest_pitch & 0x3FFF)) {
++          dkCmdBufBarrier(cmd, DkBarrier_Fragments, DkInvalidateFlags_Image);
++          copia3d_pendiente_ = false;
++          ++barreras_fragmentos_;
++        }
+         resuelta->escrita = true;
+         ++resuelta->imagen.version;
+         SombraMinimoResueltaEscrita(base_resuelta);
+@@ -2330,6 +2342,7 @@ bool RenderDk::Presentar(rex::ui::Presenter* presentador, const TexturaSwap& swa
+   // The front buffer is still in its render target (and the texture was not written): painted from there.
+   const bool desde_destino = frontal_.pendiente && frontal_.base == base;
+   const ImagenDk* origen = desde_destino ? frontal_.destino : TexturaResuelta(base);
++  const bool exacto_swap = origen != nullptr;
+   if (!origen && !desde_destino) {
+     // Fallback: the Swap's frontbuffer address matched no resolved texture. Some titles (e.g. Halo 3) present
+     // from an address the Swap's fetch constant does not point at, so the exact lookup finds nothing and the
+@@ -2343,6 +2356,13 @@ bool RenderDk::Presentar(rex::ui::Presenter* presentador, const TexturaSwap& swa
+       }
+     }
+   }
++  static int pres_logs = 0;
++  if (pres_logs < 6) {
++    ++pres_logs;
++    REXLOG_INFO("[deko3d] presentar: swap {:08X} {} {}x{}", base,
++                exacto_swap ? "coincide" : "sin coincidencia, el mas reciente", origen ? origen->ancho : 0,
++                origen ? origen->alto : 0);
++  }
+   const uint32_t ancho_origen = desde_destino ? frontal_.ancho : (origen ? origen->ancho : 0);
+   const uint32_t alto_origen = desde_destino ? frontal_.alto : (origen ? origen->alto : 0);
+   if (!origen) {
