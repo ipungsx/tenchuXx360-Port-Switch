@@ -1,0 +1,53 @@
+diff --git a/include/rex/x360/deko/render.h b/include/rex/x360/deko/render.h
+index e2986b7..919efd4 100644
+--- a/include/rex/x360/deko/render.h
++++ b/include/rex/x360/deko/render.h
+@@ -692,6 +692,9 @@ class RenderDk final : public DestinosNativos {
+   };
+   CieloDk cielo_{};
+   bool cielo_pendiente_ = false;
++  int32_t ventana_pase_x_ = 0;      // the window offset the pass's first draw framed: this pass's tile of the surface
++  bool ventana_pase_fijada_ = false;
++  uint32_t descartes_otra_tesela_ = 0;
+   uint32_t dibujos_en_pase_ = 0;
+   uint32_t categoria_pase_ = kGpuOtros;  // the bound pass's GPU category, again after a transfer in the middle of it
+   uint64_t claves_pase_previo_[5] = {};
+diff --git a/src/x360/deko/dibujos.cpp b/src/x360/deko/dibujos.cpp
+index c72a5d3..4d9bf1c 100644
+--- a/src/x360/deko/dibujos.cpp
++++ b/src/x360/deko/dibujos.cpp
+@@ -657,6 +657,26 @@ uint32_t RenderDk::CalcularEncuadre(const uint32_t* r, uint32_t vte, bool sin_re
+   int32_t x0 = int32_t(tl & 0x3FFF), y0 = int32_t((tl >> 16) & 0x3FFF);
+   int32_t x1 = int32_t(br & 0x3FFF), y1 = int32_t((br >> 16) & 0x3FFF);
+   if (!((tl >> 31) & 0x1)) {
++    // Predicated tiling: the guest draws an object once per tile and counts on the hardware to cull the copy that
++    // belongs to the other one. This pass owns a single tile of the surface, so a draw scissored entirely to the
++    // tile next door has nothing to do here. The tile is the one the pass's first draw framed, and the test only
++    // ever matches a neighbouring tile, so a wrong guess culls nothing rather than too much.
++    if (!ventana_pase_fijada_) {
++      ventana_pase_x_ = ventana_x;
++      ventana_pase_fijada_ = true;
++    }
++    const int32_t base = -ventana_pase_x_;
++    const int32_t ancho_tesela = int32_t(pase_ancho);
++    const bool otra_derecha = x0 >= base + ancho_tesela && x1 <= base + 2 * ancho_tesela;
++    const bool otra_izquierda = x1 <= base && x0 >= base - ancho_tesela;
++    if (otra_derecha || otra_izquierda) {
++      if (descartes_otra_tesela_ < 4) {
++        ++descartes_otra_tesela_;
++        REXLOG_INFO("[deko3d] descartado: dibujo del tile vecino (scissor {}..{} ventana {} tesela {})", x0, x1,
++                    ventana_x, base);
++      }
++      return 2;
++    }
+     x0 += ventana_x;
+     y0 += ventana_y;
+     x1 += ventana_x;
+@@ -683,6 +703,7 @@ uint32_t RenderDk::CalcularEncuadre(const uint32_t* r, uint32_t vte, bool sin_re
+ 
+ bool RenderDk::EmpezarPase(const uint64_t claves[5], uint32_t pitch) {
+   EmitirCieloPendiente();  // the deferred sky belongs to the pass that ends here
++  ventana_pase_fijada_ = false;  // a new pass frames its own tile
+   std::array<ImagenDk*, 5> imagenes{};
+   for (uint32_t i = 0; i < 4; ++i) {
+     if (claves[i]) {
