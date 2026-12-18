@@ -1,0 +1,34 @@
+diff --git a/src/x360/deko/destinos.cpp b/src/x360/deko/destinos.cpp
+index a5c9f2d..5765bfe 100644
+--- a/src/x360/deko/destinos.cpp
++++ b/src/x360/deko/destinos.cpp
+@@ -1018,6 +1018,13 @@ RenderDk::Resuelta* RenderDk::ObtenerResuelta(uint32_t base, uint32_t ancho, uin
+ 
+ uint32_t RenderDk::AnchoResuelta(uint32_t base, int32_t x0, uint32_t ancho_resolve, uint32_t pitch,
+                                  uint32_t alto) const {
++  // Predicated tiling: the surface is resolved one screen tile at a time, each tile from x 0 of its own window into
++  // the 32x32 texel base that holds it. Tenchu Z's 1280x720 is two 640-wide tiles, so a resolve that covers exactly
++  // half the pitch from the left edge is one tile of a full-width surface, not a 640-wide texture. Made narrow, the
++  // second tile landed in an image of its own and the front buffer showed the right tile over the left half.
++  if (x0 == 0 && pitch && ancho_resolve * 2 == pitch) {
++    return pitch;
++  }
+   if (!(x0 == 0 && ancho_resolve < pitch && ancho_resolve + 32 > pitch)) {
+     return pitch;
+   }
+@@ -1279,6 +1286,15 @@ bool RenderDk::Copiar(const RegistrosCopia& reg) {
+       const uint32_t cabe_alto = resuelta->imagen.alto > dy ? resuelta->imagen.alto - dy : 0;
+       const uint32_t ancho = std::min(pedido_ancho, cabe_ancho);
+       const uint32_t alto = std::min(pedido_alto, cabe_alto);
++      // Where each half-pitch (predicated tiling) tile lands: the first few, to read the composition off the log.
++      if (uint32_t(x1 - x0) * 2 == (reg.rb_copy_dest_pitch & 0x3FFF)) {
++        static int tiling_logs = 0;
++        if (tiling_logs < 4) {
++          ++tiling_logs;
++          REXLOG_INFO("[deko3d] tiling: rect {}..{} {}..{} -> {:08X} at ({},{}) {}x{} textura {}x{}", x0, x1, y0, y1,
++                      reg.rb_copy_dest_base, dx, dy, ancho, alto, resuelta->imagen.ancho, resuelta->imagen.alto);
++        }
++      }
+       // A scene larger than its resolved texture (an internal resolution above the front buffer's) is shrunk with
+       // a linear blit, as the Vulkan path does; otherwise it is copied texel for texel.
+       const bool encoger = cabe_ancho && cabe_alto &&

@@ -36,6 +36,7 @@
 #include <condition_variable>
 #include <cstring>
 #include <deque>
+#include <exception>
 #include <iterator>
 #include <mutex>
 #include <vector>
@@ -775,7 +776,13 @@ class RingGraphicsSystem final : public rex::system::IGraphicsSystem {
                           g_rampa[0][0], g_rampa[128][0], g_rampa[255][0]);
             }
           }
-          destinos_->Presentar(presenter_.get(), rex::x360::LeerTexturaSwap(registers_.data()), 1280, 720);
+          try {
+            destinos_->Presentar(presenter_.get(), rex::x360::LeerTexturaSwap(registers_.data()), 1280, 720);
+          } catch (const std::exception& e) {
+            // The ring thread outlives a frame that could not be built: uncaught, one failed allocation ended the
+            // process (the loading screen looped until it did).
+            REXLOG_WARN("[gpu] present failed, frame dropped: {}", e.what());
+          }
           if (REXCVAR_GET(switch_omitir_pedido)) {
             REXCVAR_SET(switch_omitir_pedido, false);
             skip_mode_ = ((skip_mode_ ? skip_mode_ : skip_resume_) + 1) % kSkipModes;
@@ -1737,6 +1744,7 @@ class RingGraphicsSystem final : public rex::system::IGraphicsSystem {
   }
 
   void SaveCapture(bool small = false) {
+    try {
     rex::ui::RawImage image;
     if (!presenter_ || !presenter_->CaptureGuestOutput(image) || !image.width || !image.height) {
       REXLOG_WARN("[gpu] capture: no guest output to capture");
@@ -1813,6 +1821,12 @@ class RingGraphicsSystem final : public rex::system::IGraphicsSystem {
         REXLOG_WARN("[gpu] capture: could not write {}", path.string());
       }
     });
+    } catch (const std::exception& e) {
+      // A capture that cannot allocate is dropped, not fatal, and the automatic ones stop: the memory is not there
+      // while the game loads.
+      REXLOG_WARN("[gpu] capture failed, dropped: {}", e.what());
+      REXCVAR_SET(tz_auto_captura_s, 0);
+    }
   }
 
   // One line per draw of a traced light frame: what it draws with and what became of it.
