@@ -25,6 +25,7 @@ set(TZ_SOURCES
     src/tz_shaders.cpp
     src/tz_menu.cpp
     src/tz_guest_fixups.cpp
+    src/tz_tail_fixups.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../shaders/ds_shader_library.cpp
 )
 if(REXGLUE_SWITCH_DEKO3D)
@@ -48,7 +49,7 @@ endif()
 target_include_directories(tenchu PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../shaders
                            ${REXSDK_DIR}/thirdparty/xxHash)
 
-set(TZ_VERSION "0.3.0")
+set(TZ_VERSION "0.3.1")
 execute_process(COMMAND git rev-parse --short=10 HEAD WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
                 OUTPUT_VARIABLE TZ_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 if(NOT TZ_COMMIT)
