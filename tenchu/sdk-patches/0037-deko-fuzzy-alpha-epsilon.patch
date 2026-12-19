@@ -1,0 +1,15 @@
+diff --git a/src/x360/deko/dibujos.cpp b/src/x360/deko/dibujos.cpp
+--- a/src/x360/deko/dibujos.cpp
++++ b/src/x360/deko/dibujos.cpp
+@@ -1565,6 +1565,12 @@
+   if (ps && ((control_color >> 3) & 0x1) && (control_color & 0x7) != 7) {
+     umbral_alfa = Flotante(r[gr::XE_GPU_REG_RB_ALPHA_REF]);
+     funcion_alfa = control_color & 0x7;
++    // Match Xenia fuzzy_alpha_epsilon (1e-3f) so alpha >= 1.0f passes despite FP rounding.
++    if (funcion_alfa == 4 || funcion_alfa == 6) {
++      umbral_alfa -= 1e-3f;
++    } else if (funcion_alfa == 1 || funcion_alfa == 3) {
++      umbral_alfa += 1e-3f;
++    }
+     especializacion |= 0x2 | ((funcion_alfa & 0x7u) << kSpecFuncionAlfaDesplazamiento);
+   }
