@@ -1,0 +1,137 @@
+--- a/src/core/threading_posix.cpp
++++ b/src/core/threading_posix.cpp
+@@ -17,11 +17,13 @@
+ #include <array>
+ #include <cerrno>
+ #include <cstddef>
++#include <cstdlib>
+ #include <cstring>
+ #include <chrono>
+ #include <ctime>
+ #include <deque>
+ #include <limits>
++#include <malloc.h>
+ #include <memory>
+ 
+ #include <pthread.h>
+@@ -719,6 +721,50 @@
+ std::mutex g_switch_reap_mutex;
+ std::vector<pthread_t> g_switch_finished_threads;
+ 
++// Guest threads alive right now, so a refused create can say how many there were.
++std::atomic<uint32_t> g_switch_live_threads{0};
++
++// Stacks held out of the guest's reach. The title asks for its guest backing and
++// then keeps growing; once the heap is spent a create fails with ENOMEM and the
++// thread that never starts leaves the loader waiting forever. This is taken on
++// the first create, while the heap is still empty, and only spent when the heap
++// refuses: a create can still fail, but only after the reserve is gone too.
++constexpr size_t kSwitchEmergencyStackBytes = 32ull * 1024 * 1024;
++constexpr size_t kSwitchEmergencyStackAlign = 0x10000;
++std::mutex g_switch_emergency_mutex;
++uint8_t* g_switch_emergency_base = nullptr;
++size_t g_switch_emergency_used = 0;
++
++void ReserveSwitchEmergencyStacks() {
++  std::lock_guard<std::mutex> lock(g_switch_emergency_mutex);
++  if (g_switch_emergency_base) {
++    return;
++  }
++  void* base = nullptr;
++  if (posix_memalign(&base, kSwitchEmergencyStackAlign, kSwitchEmergencyStackBytes) != 0) {
++    REXSYS_WARN("colchon de pilas: no se pudo reservar {} MB", kSwitchEmergencyStackBytes >> 20);
++    return;
++  }
++  g_switch_emergency_base = static_cast<uint8_t*>(base);
++  REXSYS_INFO("colchon de pilas: {} MB reservados para cuando el monton se acabe",
++              kSwitchEmergencyStackBytes >> 20);
++}
++
++void* TakeSwitchEmergencyStack(size_t size) {
++  std::lock_guard<std::mutex> lock(g_switch_emergency_mutex);
++  if (!g_switch_emergency_base) {
++    return nullptr;
++  }
++  const size_t rounded =
++      (size + kSwitchEmergencyStackAlign - 1) & ~(kSwitchEmergencyStackAlign - 1);
++  if (g_switch_emergency_used + rounded > kSwitchEmergencyStackBytes) {
++    return nullptr;
++  }
++  void* stack = g_switch_emergency_base + g_switch_emergency_used;
++  g_switch_emergency_used += rounded;
++  return stack;
++}
++
+ void ReapSwitchPushFinished(pthread_t t) {
+   std::lock_guard<std::mutex> lock(g_switch_reap_mutex);
+   g_switch_finished_threads.push_back(t);
+@@ -785,14 +831,45 @@
+     }
+ #if REX_PLATFORM_SWITCH
+     ReapSwitchFinishedThreads();
++    ReserveSwitchEmergencyStacks();
+ #endif
+     if (const int rc = pthread_create(&thread_, &attr, ThreadStartRoutine, start_data); rc != 0) {
+-      pthread_attr_destroy(&attr);
++#if REX_PLATFORM_SWITCH
++      const struct mallinfo mi = mallinfo();
++      REXSYS_ERROR(
++          "pthread_create failed: rc {} ({}) with a {} byte stack; hilos vivos {}, monton libre {} "
++          "KB de {} KB",
++          rc, std::strerror(rc), params.stack_size, g_switch_live_threads.load(),
++          static_cast<unsigned long>(mi.fordblks / 1024),
++          static_cast<unsigned long>(mi.arena / 1024));
++      if (void* emergency = TakeSwitchEmergencyStack(params.stack_size)) {
++        pthread_attr_destroy(&attr);
++        if (pthread_attr_init(&attr) == 0 &&
++            pthread_attr_setstack(&attr, emergency, params.stack_size) == 0) {
++          const int recovered = pthread_create(&thread_, &attr, ThreadStartRoutine, start_data);
++          pthread_attr_destroy(&attr);
++          if (recovered == 0) {
++            g_switch_live_threads.fetch_add(1);
++            REXSYS_WARN("hilo arrancado con una pila del colchon ({} bytes)", params.stack_size);
++            return true;
++          }
++          REXSYS_ERROR("la pila del colchon tampoco arranco: rc {}", recovered);
++          return false;
++        }
++        REXSYS_ERROR("no se pudo montar la pila del colchon");
++        return false;
++      }
++#else
+       REXSYS_ERROR("pthread_create failed: rc {} ({}) with a {} byte stack", rc, std::strerror(rc),
+                    params.stack_size);
++#endif
++      pthread_attr_destroy(&attr);
+       return false;
+     }
+     pthread_attr_destroy(&attr);
++#if REX_PLATFORM_SWITCH
++    g_switch_live_threads.fetch_add(1);
++#endif
+     return true;
+   }
+ 
+@@ -1581,14 +1658,6 @@
+   auto create_suspended = start_data->create_suspended;
+   delete start_data;
+ 
+-  // Nothing ever joins these threads: ~PosixCondition is empty, so a joinable
+-  // pthread keeps its kernel thread object and its stack for the life of the
+-  // process. On Horizon that is a hard cap (svcCreateThread starts returning
+-  // OutOfResource after a few dozen), and the title then sits on a black
+-  // loading screen because the loader thread never starts. Detach, so the
+-  // runtime reclaims the thread as soon as it returns.
+-  pthread_detach(pthread_self());
+-
+   current_thread_ = thread;
+   current_thread_condition_ = &thread->handle_;
+   {
+@@ -1629,6 +1698,7 @@
+   current_thread_condition_ = nullptr;
+ #if REX_PLATFORM_SWITCH
+   // libnx pthread_detach returns ENOSYS; queue for pthread_join so Horizon thread slots are reclaimed.
++  g_switch_live_threads.fetch_sub(1);
+   ReapSwitchPushFinished(pthread_self());
+ #endif
+   return nullptr;
