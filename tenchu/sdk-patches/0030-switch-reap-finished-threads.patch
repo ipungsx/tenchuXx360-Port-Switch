@@ -1,0 +1,72 @@
+diff --git a/src/core/threading_posix.cpp b/src/core/threading_posix.cpp
+--- a/src/core/threading_posix.cpp
++++ b/src/core/threading_posix.cpp
+@@ -700,6 +700,28 @@
+   bool signaled_;
+ };
+ 
++#if REX_PLATFORM_SWITCH
++namespace {
++std::mutex g_switch_reap_mutex;
++std::vector<pthread_t> g_switch_finished_threads;
++
++void ReapSwitchPushFinished(pthread_t t) {
++  std::lock_guard<std::mutex> lock(g_switch_reap_mutex);
++  g_switch_finished_threads.push_back(t);
++}
++
++void ReapSwitchFinishedThreads() {
++  std::vector<pthread_t> to_join;
++  {
++    std::lock_guard<std::mutex> lock(g_switch_reap_mutex);
++    to_join.swap(g_switch_finished_threads);
++  }
++  for (pthread_t t : to_join) {
++    pthread_join(t, nullptr);
++  }
++}
++}  // namespace
++#endif
++
+ template <>
+ class PosixCondition<Thread> : public PosixConditionBase {
+@@ -760,10 +782,12 @@
+       }
+     }
+-    if (pthread_create(&thread_, &attr, ThreadStartRoutine, start_data) != 0) {
+-      const int error = errno;
++#if REX_PLATFORM_SWITCH
++    ReapSwitchFinishedThreads();
++#endif
++    if (const int rc = pthread_create(&thread_, &attr, ThreadStartRoutine, start_data); rc != 0) {
+       pthread_attr_destroy(&attr);
+-      REXSYS_ERROR("pthread_create failed: errno {} ({}) with a {} byte stack", error, std::strerror(error),
++      REXSYS_ERROR("pthread_create failed: rc {} ({}) with a {} byte stack", rc, std::strerror(rc),
+                    params.stack_size);
+       return false;
+     }
+@@ -1114,6 +1138,9 @@
+     }
+     if (is_current_thread) {
++#if REX_PLATFORM_SWITCH
++      ReapSwitchPushFinished(pthread_self());
++#endif
+       pthread_exit(reinterpret_cast<void*>(exit_code));
+     } else {
+@@ -1148,9 +1175,11 @@
+   inline void post_execution() override {
++#if !REX_PLATFORM_SWITCH
+     if (thread_) {
+       pthread_join(thread_, nullptr);
+     }
++#endif
+ #if defined(__APPLE__)
+@@ -1596,6 +1625,10 @@
+   current_thread_ = nullptr;
+   current_thread_condition_ = nullptr;
++#if REX_PLATFORM_SWITCH
++  // libnx pthread_detach returns ENOSYS; queue for pthread_join so Horizon thread slots are reclaimed.
++  ReapSwitchPushFinished(pthread_self());
++#endif
+   return nullptr;
+ }
