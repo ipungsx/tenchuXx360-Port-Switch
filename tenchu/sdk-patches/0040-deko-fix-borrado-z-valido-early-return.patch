@@ -1,0 +1,27 @@
+diff --git a/src/x360/deko/destinos.cpp b/src/x360/deko/destinos.cpp
+--- a/src/x360/deko/destinos.cpp
++++ b/src/x360/deko/destinos.cpp
+@@ -1469,6 +1469,12 @@
+   SombraMinimoAntesDeBorrar(*profundidad);
+   const bool solo_estencil = (reg.rb_copy_control & kCopiaSoloEstencil) != 0;
++  if (!solo_estencil) {
++    profundidad->borrado_z = float(reg.rb_depth_clear >> 8) / 16777215.0f;
++    profundidad->borrado_estencil = uint8_t(reg.rb_depth_clear & 0xFF);
++    profundidad->borrado_z_valido = true;
++    profundidad->resuelto_desde_dibujo = false;
++  }
+   if (int32_t x0, y0, x1, y1; Rectangulo(reg, pitch, x0, y0, x1, y1) &&
+diff --git a/src/x360/deko/dibujos.cpp b/src/x360/deko/dibujos.cpp
+--- a/src/x360/deko/dibujos.cpp
++++ b/src/x360/deko/dibujos.cpp
+@@ -1523,6 +1523,11 @@
+       if (z.resuelto_desde_dibujo && z.borrado_z_valido && z.ultimo_window_offset != win) {
++        static int tile_clear_logs = 0;
++        if (tile_clear_logs < 4) {
++          ++tile_clear_logs;
++          REXLOG_INFO("[deko3d] profundidad del tile limpiada al cambiar de tile (borrado_z={:.3f}, win {:08X}->{:08X})",
++                      z.borrado_z, z.ultimo_window_offset, win);
++        }
+         z.borrado_pendiente = true;
+         g_.pase_valido = false;
+       }
