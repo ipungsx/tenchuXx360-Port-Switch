@@ -1,0 +1,54 @@
+diff --git a/src/x360/deko/destinos.cpp b/src/x360/deko/destinos.cpp
+--- a/src/x360/deko/destinos.cpp
++++ b/src/x360/deko/destinos.cpp
+@@ -1838,6 +1838,9 @@
+   if (volcando_) {
+     VolcarResuelta(resuelta->imagen, base, resuelta->formato_guest);
+   }
++  if (!borrara && pitch == 560) {
++    profundidad->resuelto_desde_dibujo = true;
++  }
+   OlvidarEstado();
+ }
+@@ -2362,7 +2365,7 @@
+   // Arm tile-switch depth clear at frame end (only if guest already set a valid clear value).
+   for (auto& [clave, img] : profundidades_) {
+-    if (img.ancho == 640 && img.borrado_z_valido) {
++    if ((img.ancho == 640 || img.ancho == 560) && img.borrado_z_valido) {
+       img.resuelto_desde_dibujo = true;
+       img.ultimo_window_offset = 0xFFFFFFFFu;
+     }
+   }
+diff --git a/src/x360/deko/dibujos.cpp b/src/x360/deko/dibujos.cpp
+--- a/src/x360/deko/dibujos.cpp
++++ b/src/x360/deko/dibujos.cpp
+@@ -1518,16 +1518,24 @@
+   // --- Render targets
+-  if (claves[4] && pitch == 640) {
++  if (claves[4] && (pitch == 640 || pitch == 560)) {
+     const uint64_t z_key = (uint64_t((claves[4] >> 24) & 0xFFF) << 20) | (uint64_t((claves[4] >> 16) & 0x1) << 16) | pitch;
+     if (auto it = profundidades_.find(z_key); it != profundidades_.end()) {
+       ImagenDk& z = it->second;
+       const uint32_t win = r[gr::XE_GPU_REG_PA_SC_WINDOW_OFFSET];
+-      if (z.resuelto_desde_dibujo && z.borrado_z_valido && z.ultimo_window_offset != win) {
++      if (!z.borrado_z_valido && pitch == 560) {
++        const uint32_t zfunc = (control_profundidad >> 4) & 0x7;
++        z.borrado_z = (zfunc == 4 || zfunc == 6) ? 0.0f : 1.0f;
++        z.borrado_estencil = 0;
++        z.borrado_z_valido = true;
++        z.borrado_pendiente = true;
++        g_.pase_valido = false;
++        REXLOG_INFO("[deko3d] profundidad sombra 560 inicializada (zfunc={}, borrado_z={:.3f})", zfunc, z.borrado_z);
++      } else if (z.resuelto_desde_dibujo && z.borrado_z_valido && z.ultimo_window_offset != win) {
+         static int tile_clear_logs = 0;
+-        if (tile_clear_logs < 4) {
++        if (tile_clear_logs < 8) {
+           ++tile_clear_logs;
+-          REXLOG_INFO("[deko3d] profundidad del tile limpiada al cambiar de tile (borrado_z={:.3f}, win {:08X}->{:08X})",
+-                      z.borrado_z, z.ultimo_window_offset, win);
++          REXLOG_INFO("[deko3d] profundidad del tile {} limpiada al cambiar de tile (borrado_z={:.3f}, win {:08X}->{:08X})",
++                      pitch, z.borrado_z, z.ultimo_window_offset, win);
+         }
+         z.borrado_pendiente = true;
+         g_.pase_valido = false;
+       }
