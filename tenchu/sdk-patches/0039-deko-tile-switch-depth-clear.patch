@@ -1,0 +1,62 @@
+diff --git a/include/rex/x360/deko/render.h b/include/rex/x360/deko/render.h
+--- a/include/rex/x360/deko/render.h
++++ b/include/rex/x360/deko/render.h
+@@ -89,6 +89,9 @@
+   bool borrado_pendiente = false;
+   float borrado_z = 1.0f;
+   uint8_t borrado_estencil = 0;
++  bool borrado_z_valido = false;
++  bool resuelto_desde_dibujo = false;
++  uint32_t ultimo_window_offset = 0xFFFFFFFFu;
+diff --git a/src/x360/deko/destinos.cpp b/src/x360/deko/destinos.cpp
+--- a/src/x360/deko/destinos.cpp
++++ b/src/x360/deko/destinos.cpp
+@@ -1300,6 +1300,13 @@
+         if (volcando_) {
+           VolcarResuelta(*destino_render, (info_color & 0xFFFu) | 0x80000000u, formato_color);
+         }
++        if (pitch == 640 && !((reg.rb_copy_control >> 9) & 0x1)) {
++          const uint32_t z_info = reg.rb_depth_info;
++          const uint64_t z_key = (uint64_t(z_info & 0xFFF) << 20) | (uint64_t((z_info >> 16) & 0x1) << 16) | pitch;
++          if (auto it = profundidades_.find(z_key); it != profundidades_.end()) {
++            it->second.resuelto_desde_dibujo = true;
++          }
++        }
+       }
+@@ -1488,6 +1495,8 @@
+   profundidad->borrado_z = float(reg.rb_depth_clear >> 8) / 16777215.0f;
+   profundidad->borrado_estencil = uint8_t(reg.rb_depth_clear & 0xFF);
++  profundidad->borrado_z_valido = true;
++  profundidad->resuelto_desde_dibujo = false;
+   profundidad->borrado_pendiente = true;
+@@ -2351,10 +2360,10 @@
+-  // Clear shared predicated-tile depth targets at frame end so mid-pass resolves keep depth for water.
++  // Arm tile-switch depth clear at frame end (only if guest already set a valid clear value).
+   for (auto& [clave, img] : profundidades_) {
+-    if (img.ancho == 640) {
+-      img.borrado_pendiente = true;
+-      g_.pase_valido = false;
++    if (img.ancho == 640 && img.borrado_z_valido) {
++      img.resuelto_desde_dibujo = true;
++      img.ultimo_window_offset = 0xFFFFFFFFu;
+     }
+   }
+diff --git a/src/x360/deko/dibujos.cpp b/src/x360/deko/dibujos.cpp
+--- a/src/x360/deko/dibujos.cpp
++++ b/src/x360/deko/dibujos.cpp
+@@ -1517,6 +1517,19 @@
+   // --- Render targets
++  if (claves[4] && pitch == 640) {
++    const uint64_t z_key = (uint64_t((claves[4] >> 24) & 0xFFF) << 20) | (uint64_t((claves[4] >> 16) & 0x1) << 16) | pitch;
++    if (auto it = profundidades_.find(z_key); it != profundidades_.end()) {
++      ImagenDk& z = it->second;
++      const uint32_t win = r[gr::XE_GPU_REG_PA_SC_WINDOW_OFFSET];
++      if (z.resuelto_desde_dibujo && z.borrado_z_valido && z.ultimo_window_offset != win) {
++        z.borrado_pendiente = true;
++        g_.pase_valido = false;
++      }
++      z.resuelto_desde_dibujo = false;
++      z.ultimo_window_offset = win;
++    }
++  }
+   if (!g_.pase_valido || std::memcmp(g_.pase, claves, sizeof(claves)) != 0) {
