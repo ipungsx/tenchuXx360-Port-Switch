@@ -1,0 +1,28 @@
+diff --git a/src/x360/deko/destinos.cpp b/src/x360/deko/destinos.cpp
+--- a/src/x360/deko/destinos.cpp
++++ b/src/x360/deko/destinos.cpp
+@@ -1300,14 +1300,6 @@
+         if (volcando_) {
+           VolcarResuelta(*destino_render, (info_color & 0xFFFu) | 0x80000000u, formato_color);
+         }
+-        if (!((reg.rb_copy_control >> 9) & 0x1)) {
+-          static int clear_logs = 0;
+-          if (clear_logs < 4) {
+-            ++clear_logs;
+-            REXLOG_INFO("[deko3d] profundidad del tile limpiada tras resolver (el invitado no la pidio)");
+-          }
+-          BorrarProfundidad(reg, pitch);
+-        }
+       }
+@@ -2359,6 +2351,13 @@
+ bool RenderDk::Presentar(rex::ui::Presenter* presentador, const TexturaSwap& swap, uint32_t ancho, uint32_t alto) {
++  // Clear shared predicated-tile depth targets at frame end so mid-pass resolves keep depth for water.
++  for (auto& [clave, img] : profundidades_) {
++    if (img.ancho == 640) {
++      img.borrado_pendiente = true;
++      g_.pase_valido = false;
++    }
++  }
+   if (volcando_) {
+     TerminarVolcado();
+   }
