@@ -1,5 +1,9 @@
 # tenchu-nx
 
+Buy me a coffee, and support my next project, Thanks
+
+https://ko-fi.com/ipungsx | https://saweria.co/ipungsx
+
 Tenchu Z (Xbox 360, FromSoftware / K2 / Microsoft Game Studios, 2006) ported to the Nintendo Switch as a homebrew NRO. This is a static recompilation, not an emulator: PowerPC code from `default.xex` is recompiled to C++ with [ReXGlue](https://github.com/rexglue/rexglue-sdk) v0.10.0 and built on [rexglue-sdk-nx](https://github.com/nx-mod/rexglue-sdk-nx) with a deko3d renderer.
 
 The project structure, build scripts, and SDK patch series build on [condemned-nx](https://github.com/ipungsx/condemnedCOx360-Port-Switch).
