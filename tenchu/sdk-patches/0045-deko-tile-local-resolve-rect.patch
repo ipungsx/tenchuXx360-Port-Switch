@@ -1,0 +1,23 @@
+diff --git a/src/x360/deko/destinos.cpp b/src/x360/deko/destinos.cpp
+index 1111111..2222222 100644
+--- a/src/x360/deko/destinos.cpp
++++ b/src/x360/deko/destinos.cpp
+@@ -1119,10 +1119,14 @@ bool RenderDk::Rectangulo(const RegistrosCopia& reg, uint32_t pitch, int32_t& x0
+   const int32_t desplazamiento_x = ExtenderSigno15(reg.pa_sc_window_offset & 0x7FFF);
+   const int32_t desplazamiento_y = ExtenderSigno15((reg.pa_sc_window_offset >> 16) & 0x7FFF);
+   if ((reg.pa_su_sc_mode_cntl >> 16) & 0x1) {  // vtx_window_offset_enable
+-    x0 += desplazamiento_x;
+-    y0 += desplazamiento_y;
+-    x1 += desplazamiento_x;
+-    y1 += desplazamiento_y;
++    if (!(desplazamiento_x < 0 && x0 == 0 && x1 > 0 && x1 + desplazamiento_x <= 0)) {
++      x0 += desplazamiento_x;
++      x1 += desplazamiento_x;
++    }
++    if (!(desplazamiento_y < 0 && y0 == 0 && y1 > 0 && y1 + desplazamiento_y <= 0)) {
++      y0 += desplazamiento_y;
++      y1 += desplazamiento_y;
++    }
+   }
+   int32_t izquierda = int32_t(reg.pa_sc_window_scissor_tl & 0x3FFF);
+   int32_t arriba = int32_t((reg.pa_sc_window_scissor_tl >> 16) & 0x3FFF);
