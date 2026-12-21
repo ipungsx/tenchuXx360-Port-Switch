@@ -299,7 +299,7 @@ class RingGraphicsSystem final : public rex::system::IGraphicsSystem {
 #if TZ_DEKO3D
     REXCVAR_SET(nfsmw_sombras_sin_vegetacion, false);
     REXCVAR_SET(nfsmw_nativo_ps_solo_alfa, false);
-    REXCVAR_SET(nfsmw_dk_sombras_sesgo_pitch, 1024);
+    REXCVAR_SET(nfsmw_dk_sombras_sesgo_pitch, 960);
     REXCVAR_SET(nfsmw_dk_geometria_mb, 96);
     REXCVAR_SET(nfsmw_dk_subida_mb, 32);
     REXCVAR_SET(nfsmw_nativo_leer_resueltas_texels, 0);

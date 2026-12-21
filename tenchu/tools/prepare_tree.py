@@ -43,6 +43,21 @@ for root, dirs, files in os.walk(src):
             continue
         link = out / rel / f
         target = Path(root) / f
+        # sub_823B9780 hardcodes 2x 512x1024 shadow-map tiles on the stack but reads Count from the main
+        # screen's tiling table (0x833A2658); under single-tile 1x mode Count==1 drops the right half of shadows.
+        if f.startswith("tenchu_recomp.") and f.endswith(".cpp"):
+            raw = target.read_text(encoding="utf-8", errors="replace")
+            if "DEFINE_REX_FUNC(sub_823B9780)" in raw:
+                needle = "loc_823B9870:\n\t// lis r11,-32256\n\tctx.r11.s64 = -2113929216;\n\t// lwz r5,0(r28)\n\tctx.r5.u64 = REX_LOAD_U32(ctx.r28.u32 + 0);"
+                repl = needle + "\n\tif (ctx.r5.u32 < 2) ctx.r5.u32 = 2;"
+                if needle in raw:
+                    fixed = raw.replace(needle, repl, 1)
+                    if link.is_symlink():
+                        link.unlink()
+                    if not link.exists() or link.read_text(encoding="utf-8", errors="replace") != fixed:
+                        link.write_text(fixed, encoding="utf-8")
+                    n += 1
+                    continue
         if link.is_symlink() or link.exists():
             if link.is_symlink() and Path(os.readlink(link)) == target:
                 continue
