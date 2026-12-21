@@ -84,6 +84,10 @@
 
 REXCVAR_DECLARE(bool, tz_grano_pelicula);      // tz_menu.cpp
 REXCVAR_DECLARE(bool, tz_luz_volumetrica);     // tz_menu.cpp
+REXCVAR_DECLARE(bool, tz_sombras);             // tz_menu.cpp
+REXCVAR_DECLARE(bool, tz_bloom);               // tz_menu.cpp
+REXCVAR_DECLARE(bool, tz_reflejos);            // tz_menu.cpp
+REXCVAR_DECLARE(bool, tz_particulas);          // tz_menu.cpp
 REXCVAR_DECLARE(bool, switch_captura_pedida);  // ZL + ZR + Down (sdk/src/input/switch/switch_input_driver.cpp)
 REXCVAR_DECLARE(bool, switch_volcado_pedido);  // ZL + ZR + Left: every resolved texture of the next frame
 REXCVAR_DECLARE(bool, switch_omitir_pedido);   // ZL + ZR + Right: next draw-skipping mode (SkipMode)
@@ -91,13 +95,15 @@ REXCVAR_DECLARE(bool, switch_omitir_pedido);   // ZL + ZR + Right: next draw-ski
 // drop colorless draws that alpha-test or discard, which here are ordinary depth-only draws. Off for Dead Space 2.
 REXCVAR_DECLARE(bool, nfsmw_sombras_sin_vegetacion);
 REXCVAR_DECLARE(bool, nfsmw_nativo_ps_solo_alfa);
-// The renderer's shadow-map depth bias, given when the game sets none: Dead Space 2's shadow maps are 960 wide.
+// The renderer's shadow-map depth bias, given when the game sets none: Tenchu Z's shadow maps are 1024 wide.
 REXCVAR_DECLARE(int32_t, nfsmw_dk_sombras_sesgo_pitch);
 // The renderer's sampled change checks of geometry and textures stay at the SDK's defaults (sampled). Full fingerprints
 // were tried against the streaks (which were the vertex index and the computed-index fetches, not stale vertices):
 // they hashed 14-20 MB of vertices a frame and the ring thread went from 9 % to 40 % of a core.
 REXCVAR_DECLARE(bool, nfsmw_dk_geometria_muestreo);
 REXCVAR_DECLARE(int32_t, nfsmw_dk_geometria_mb);
+REXCVAR_DECLARE(int32_t, nfsmw_dk_subida_mb);
+REXCVAR_DECLARE(int32_t, nfsmw_dk_envio_parcial);
 REXCVAR_DECLARE(int32_t, nfsmw_nativo_leer_resueltas_texels);
 REXCVAR_DECLARE(int32_t, nfsmw_dk_perfil_gpu_s);  // the renderer's periodic GPU profile (telemetry only)
 // Safe mode (ZL + ZR + Right, mode 1): every shortcut the renderer took for NFS Most Wanted off at once, to tell whether
@@ -293,9 +299,13 @@ class RingGraphicsSystem final : public rex::system::IGraphicsSystem {
 #if TZ_DEKO3D
     REXCVAR_SET(nfsmw_sombras_sin_vegetacion, false);
     REXCVAR_SET(nfsmw_nativo_ps_solo_alfa, false);
-    REXCVAR_SET(nfsmw_dk_sombras_sesgo_pitch, 960);
+    REXCVAR_SET(nfsmw_dk_sombras_sesgo_pitch, 1024);
     REXCVAR_SET(nfsmw_dk_geometria_mb, 96);
+    REXCVAR_SET(nfsmw_dk_subida_mb, 32);
     REXCVAR_SET(nfsmw_nativo_leer_resueltas_texels, 0);
+    if (REXCVAR_GET(nfsmw_dk_envio_parcial) == 256) {
+      REXCVAR_SET(nfsmw_dk_envio_parcial, 64);
+    }
     // Telemetry (automatic captures, frame dumps, per-draw traces of light frames, CPU stack sampling) only with
     // telemetria.flag next to the NRO: it costs frames (the stack sampler stops every thread each millisecond).
     {
@@ -1325,6 +1335,26 @@ class RingGraphicsSystem final : public rex::system::IGraphicsSystem {
     if ((skip_mode_ > 1 || REXCVAR_GET(tz_omitir_efectos) > 0) && SkippedByMode()) {
       ++skipped_by_mode_;
       return;
+    }
+    const uint32_t pitch = Register(g::XE_GPU_REG_RB_SURFACE_INFO) & 0x3FFF;
+    if (!REXCVAR_GET(tz_sombras) && depth_only && (pitch == 560 || pitch == 1024)) {
+      ++skipped_by_mode_;
+      return;
+    }
+    if (!depth_only) {
+      const uint32_t scissor_h = (Register(g::XE_GPU_REG_PA_SC_WINDOW_SCISSOR_BR) >> 16) & 0x3FFF;
+      if (!REXCVAR_GET(tz_bloom) && (pitch == 160 || pitch == 400 || (pitch == 320 && scissor_h <= 200))) {
+        ++skipped_by_mode_;
+        return;
+      }
+      if (!REXCVAR_GET(tz_reflejos) && (pitch == 256 || pitch == 512 || (pitch == 320 && scissor_h > 200 && scissor_h <= 264))) {
+        ++skipped_by_mode_;
+        return;
+      }
+      if (!REXCVAR_GET(tz_particulas) && Register(g::XE_GPU_REG_RB_BLENDCONTROL0) == 0x01010101u) {
+        ++skipped_by_mode_;
+        return;
+      }
     }
     if (IsGlowShader(vs_)) {
       if (glow_draws_logged_ < 12) {

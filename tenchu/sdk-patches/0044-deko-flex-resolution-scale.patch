@@ -1,0 +1,13 @@
+diff --git a/src/x360/deko/destinos.cpp b/src/x360/deko/destinos.cpp
+index 1111111..2222222 100644
+--- a/src/x360/deko/destinos.cpp
++++ b/src/x360/deko/destinos.cpp
+@@ -454,7 +454,7 @@ RenderDk::RenderDk(deko::ProveedorDeko3d& proveedor, rex::memory::Memory* memori
+   AsegurarTrabajo();
+   CrearVacias();
+   const int32_t res_pct = REXCVAR_GET(switch_escala_resolucion);
+-  escala_resolucion_ = res_pct <= 75 ? 0.75f : res_pct <= 90 ? 0.825f : 1.0f;
++  escala_resolucion_ = res_pct >= 100 ? 1.0f : float(std::clamp(res_pct, 50, 99)) / 100.0f;
+   REXLOG_INFO("[deko3d] destinos: etapa P2 (videos, menus y titulo): {} MB de subida por ranura, compresion de color "
+               "{}, rampa de gamma {}, resolucion {}x{} ({:.1f}%)",
+               config.mb_subida, REXCVAR_GET(nfsmw_dk_compresion_color) ? "SI" : "no", rampa_gamma_ ? "SI" : "no",

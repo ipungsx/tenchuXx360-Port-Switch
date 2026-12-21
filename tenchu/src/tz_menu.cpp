@@ -32,16 +32,26 @@ REXCVAR_DEFINE_BOOL(tz_fxaa, false, "DI", "FXAA in the output pass (options menu
 REXCVAR_DEFINE_BOOL(tz_grano_pelicula, true, "DI", "The film grain of the composite pass (options menu)");
 REXCVAR_DEFINE_BOOL(tz_luz_volumetrica, true, "DI",
                     "The volumetric light shafts (options menu). false = not drawn, a little less GPU");
+REXCVAR_DEFINE_BOOL(tz_sombras, true, "DI", "Dynamic shadow map pass (options menu)");
+REXCVAR_DEFINE_BOOL(tz_bloom, true, "DI", "Low-res bloom and blur post-processing passes (options menu)");
+REXCVAR_DEFINE_BOOL(tz_reflejos, true, "DI", "Water and environment reflection passes (options menu)");
+REXCVAR_DEFINE_BOOL(tz_particulas, true, "DI", "Additive particle and glow effects (options menu)");
 REXCVAR_DEFINE_INT32(tz_brillo, 0, "DI", "Brightness in the output pass, -5 to +5 (options menu)").range(-5, 5);
 REXCVAR_DEFINE_INT32(tz_gamma, 100, "DI", "Gamma in the output pass in hundredths, 80 to 120 (options menu)")
     .range(80, 120);
 
-REXCVAR_DECLARE(int32_t, tz_gpu_portatil_mhz);        // tz_app.h
-REXCVAR_DECLARE(int32_t, nfsmw_nativo_anisotropico);   // sdk/src/x360/deko/texturas.cpp
+REXCVAR_DECLARE(int32_t, tz_gpu_portatil_mhz);          // tz_app.h
+REXCVAR_DECLARE(bool, tz_single_tile);                  // tz_app.h
+REXCVAR_DECLARE(int32_t, nfsmw_nativo_anisotropico);    // sdk/src/x360/deko/texturas.cpp
+REXCVAR_DECLARE(bool, nfsmw_nativo_mipmaps);            // sdk/src/x360/deko/texturas.cpp
+REXCVAR_DECLARE(bool, nfsmw_nativo_pcf_barato);         // sdk/src/x360/deko/dibujos.cpp
+REXCVAR_DECLARE(bool, nfsmw_nativo_z_temprana);         // sdk/src/x360/deko/dibujos.cpp
+REXCVAR_DECLARE(int32_t, nfsmw_dk_envio_parcial);       // sdk/src/x360/deko/dibujos.cpp
+REXCVAR_DECLARE(bool, nfsmw_dk_compresion_color);       // sdk/src/x360/deko/destinos.cpp
 REXCVAR_DECLARE(double, input_vibracion_fuerza);        // sdk/src/input/switch/switch_input_driver.cpp
-REXCVAR_DECLARE(bool, switch_contador_fps);              // sdk/src/input/switch/switch_input_driver.cpp
-REXCVAR_DECLARE(int32_t, switch_fsr1);                   // sdk/src/ui/deko3d/presentador.cpp
-REXCVAR_DECLARE(int32_t, switch_escala_resolucion);      // sdk/src/x360/deko/destinos.cpp
+REXCVAR_DECLARE(bool, switch_contador_fps);             // sdk/src/input/switch/switch_input_driver.cpp
+REXCVAR_DECLARE(int32_t, switch_fsr1);                  // sdk/src/ui/deko3d/presentador.cpp
+REXCVAR_DECLARE(int32_t, switch_escala_resolucion);     // sdk/src/x360/deko/destinos.cpp
 
 namespace tz::menu {
 namespace {
@@ -69,8 +79,6 @@ struct Fila {
   std::function<size_t()> actual;
   std::function<void(size_t)> aplicar;
   bool al_reiniciar;  // applies at the next start
-  // A choice that applies at the next start: shown and saved, the running value left alone (some of these cvars
-  // cannot change after start).
   long pendiente = -1;
   size_t Indice() const { return pendiente >= 0 ? size_t(pendiente) : actual(); }
 };
@@ -92,28 +100,57 @@ std::vector<Fila>& Filas() {
                    static constexpr int32_t kMhz[] = {0, 384, 460};
                    REXCVAR_SET(tz_gpu_portatil_mhz, kMhz[i]);
                  }, true});
-    f.push_back({"RESOLUTION", "switch_escala_resolucion", {"540P", "600P", "720P"}, {"75", "83", "100"},
-                 [] { return Cercano({75, 83, 100}, REXCVAR_GET(switch_escala_resolucion)); },
+    f.push_back({"RESOLUTION", "switch_escala_resolucion",
+                 {"360P", "432P", "480P", "540P", "600P", "648P", "720P"},
+                 {"50", "60", "67", "75", "83", "90", "100"},
+                 [] { return Cercano({50, 60, 67, 75, 83, 90, 100}, REXCVAR_GET(switch_escala_resolucion)); },
                  [](size_t i) {
-                   static constexpr int32_t kRes[] = {75, 83, 100};
+                   static constexpr int32_t kRes[] = {50, 60, 67, 75, 83, 90, 100};
                    REXCVAR_SET(switch_escala_resolucion, kRes[i]);
                  }, true});
+    f.push_back({"FSR 1 UPSCALER", "switch_fsr1", {"OFF", "SOFT", "MEDIUM", "SHARP"}, {"0", "1", "2", "3"},
+                 [] { return Cercano({0, 1, 2, 3}, REXCVAR_GET(switch_fsr1)); },
+                 [](size_t i) { REXCVAR_SET(switch_fsr1, int32_t(i)); }, false});
+    f.push_back({"ANTI-ALIASING", "tz_fxaa", {"OFF", "FXAA"}, {"false", "true"},
+                 [] { return size_t(REXCVAR_GET(tz_fxaa)); }, [](size_t i) { REXCVAR_SET(tz_fxaa, i == 1); }, false});
+    f.push_back({"RENDER MODE", "tz_single_tile", {"2-TILE", "SINGLE-TILE 1X"}, {"false", "true"},
+                 [] { return size_t(REXCVAR_GET(tz_single_tile)); },
+                 [](size_t i) { REXCVAR_SET(tz_single_tile, i == 1); }, true});
+    f.push_back({"SHADOWS", "tz_sombras", {"OFF", "ON"}, {"false", "true"},
+                 [] { return size_t(REXCVAR_GET(tz_sombras)); },
+                 [](size_t i) { REXCVAR_SET(tz_sombras, i == 1); }, false});
+    f.push_back({"POST-FX / BLOOM", "tz_bloom", {"OFF", "ON"}, {"false", "true"},
+                 [] { return size_t(REXCVAR_GET(tz_bloom)); },
+                 [](size_t i) { REXCVAR_SET(tz_bloom, i == 1); }, false});
+    f.push_back({"REFLECTIONS", "tz_reflejos", {"OFF", "ON"}, {"false", "true"},
+                 [] { return size_t(REXCVAR_GET(tz_reflejos)); },
+                 [](size_t i) { REXCVAR_SET(tz_reflejos, i == 1); }, false});
+    f.push_back({"PARTICLES / GLOW", "tz_particulas", {"OFF", "ON"}, {"false", "true"},
+                 [] { return size_t(REXCVAR_GET(tz_particulas)); },
+                 [](size_t i) { REXCVAR_SET(tz_particulas, i == 1); }, false});
     f.push_back({"TEXTURE FILTERING", "nfsmw_nativo_anisotropico", {"TRILINEAR", "2x", "4x", "8x", "16x"},
                  {"0", "2", "4", "8", "16"},
                  [] { return Cercano({0, 2, 4, 8, 16}, REXCVAR_GET(nfsmw_nativo_anisotropico)); },
                  [](size_t i) { rex::cvar::SetFlagByName("nfsmw_nativo_anisotropico", std::array{"0", "2", "4", "8", "16"}[i]); },
                  true});
-    f.push_back({"ANTI-ALIASING", "tz_fxaa", {"OFF", "FXAA"}, {"false", "true"},
-                 [] { return size_t(REXCVAR_GET(tz_fxaa)); }, [](size_t i) { REXCVAR_SET(tz_fxaa, i == 1); }, false});
-    f.push_back({"FSR 1", "switch_fsr1", {"OFF", "SOFT", "MEDIUM", "SHARP"}, {"0", "1", "2", "3"},
-                 [] { return Cercano({0, 1, 2, 3}, REXCVAR_GET(switch_fsr1)); },
-                 [](size_t i) { REXCVAR_SET(switch_fsr1, int32_t(i)); }, false});
-    f.push_back({"FILM GRAIN", "tz_grano_pelicula", {"OFF", "ON"}, {"false", "true"},
-                 [] { return size_t(REXCVAR_GET(tz_grano_pelicula)); },
-                 [](size_t i) { REXCVAR_SET(tz_grano_pelicula, i == 1); }, false});
-    f.push_back({"VOLUMETRIC LIGHT", "tz_luz_volumetrica", {"OFF", "ON"}, {"false", "true"},
-                 [] { return size_t(REXCVAR_GET(tz_luz_volumetrica)); },
-                 [](size_t i) { REXCVAR_SET(tz_luz_volumetrica, i == 1); }, false});
+    f.push_back({"MIPMAPS", "nfsmw_nativo_mipmaps", {"OFF", "ON"}, {"false", "true"},
+                 [] { return size_t(REXCVAR_GET(nfsmw_nativo_mipmaps)); },
+                 [](size_t i) { REXCVAR_SET(nfsmw_nativo_mipmaps, i == 1); }, true});
+    f.push_back({"CHEAP SHADOW PCF", "nfsmw_nativo_pcf_barato", {"OFF", "ON"}, {"false", "true"},
+                 [] { return size_t(REXCVAR_GET(nfsmw_nativo_pcf_barato)); },
+                 [](size_t i) { REXCVAR_SET(nfsmw_nativo_pcf_barato, i == 1); }, false});
+    f.push_back({"EARLY Z-PREPASS", "nfsmw_nativo_z_temprana", {"OFF", "ON"}, {"false", "true"},
+                 [] { return size_t(REXCVAR_GET(nfsmw_nativo_z_temprana)); },
+                 [](size_t i) { REXCVAR_SET(nfsmw_nativo_z_temprana, i == 1); }, false});
+    f.push_back({"GPU SUBMIT BATCH", "nfsmw_dk_envio_parcial", {"32", "64", "128", "256"}, {"32", "64", "128", "256"},
+                 [] { return Cercano({32, 64, 128, 256}, REXCVAR_GET(nfsmw_dk_envio_parcial)); },
+                 [](size_t i) {
+                   static constexpr int32_t kBatch[] = {32, 64, 128, 256};
+                   REXCVAR_SET(nfsmw_dk_envio_parcial, kBatch[i]);
+                 }, false});
+    f.push_back({"COLOR COMPRESSION", "nfsmw_dk_compresion_color", {"OFF", "ON"}, {"false", "true"},
+                 [] { return size_t(REXCVAR_GET(nfsmw_dk_compresion_color)); },
+                 [](size_t i) { REXCVAR_SET(nfsmw_dk_compresion_color, i == 1); }, true});
     {
       Fila b{"BRIGHTNESS", "tz_brillo", {}, {}, [] { return size_t(REXCVAR_GET(tz_brillo) + 5); },
              [](size_t i) { REXCVAR_SET(tz_brillo, int32_t(i) - 5); }, false};
@@ -172,10 +209,16 @@ std::string Relleno(std::string s, size_t ancho) {
 
 void Pintar(const Estado& e) {
   const auto& filas = Filas();
+  // Overlay supports 18 rows total: 1 header + 12 scrolling option rows + 1 spacer + 3 footer/status lines.
+  constexpr size_t kVentana = 12;
+  const size_t total = filas.size();
+  const size_t inicio = total <= kVentana ? 0 : (e.fila >= kVentana ? e.fila - kVentana + 1 : 0);
+  const size_t fin = std::min(total, inicio + kVentana);
   std::vector<std::string> lineas;
-  lineas.push_back("\x02" "TENCHU Z - SETTINGS");
-  lineas.push_back("");
-  for (size_t i = 0; i < filas.size(); ++i) {
+  char cabecera[64];
+  std::snprintf(cabecera, sizeof(cabecera), "\x02TENCHU Z - GRAPHICS & PERF (%zu/%zu)", e.fila + 1, total);
+  lineas.push_back(cabecera);
+  for (size_t i = inicio; i < fin; ++i) {
     const Fila& f = filas[i];
     const size_t v = std::min(f.Indice(), f.textos.size() - 1);
     std::string linea = std::string(i == e.fila ? "\x01" : "") + " " + Relleno(f.nombre, 20) + "< " + f.textos[v] + " >";
@@ -183,11 +226,8 @@ void Pintar(const Estado& e) {
     lineas.push_back(linea);
   }
   lineas.push_back("");
-  lineas.push_back("\x03" " ! APPLIES AT THE NEXT START. DOCKED GPU: 768 MHZ");
-  lineas.push_back("\x03" " UP/DOWN: ROW  LEFT/RIGHT: CHANGE  A: SAVE  B: CLOSE");
-#if TZ_DEPURACION
-  lineas.push_back("\x03" " ZL+ZR+LEFT: TOGGLE SHADER DUMP");
-#endif
+  lineas.push_back("\x03" " ! RESTART TO APPLY. DOCKED GPU: 768 MHZ");
+  lineas.push_back("\x03" " UP/DOWN: SCROLL  L/R: CHANGE  A: SAVE  B: CLOSE");
   if (!e.aviso.empty()) lineas.push_back("\x02 " + e.aviso);
   rex::ui::FijarSuperposicion(std::move(lineas));
 }

@@ -21,6 +21,7 @@
 #include <rex/ui/overlay/achievement_notification.h>
 
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -118,7 +119,8 @@ class TenchuApp : public rex::ReXApp {
         const uint32_t tile_y2 = __builtin_bswap32(entry0[6]);
         if (msaa == 1 && tile_count == 1 && tile_x2 == 1280 && tile_y2 == 720) {
           *msaa_ptr = 0;
-          REXLOG_INFO("[gpu] single-tile 1x enabled (0x829BF1C8: 1 -> 0, entry0 1 tile {}x{})", tile_x2, tile_y2);
+          std::memcpy(mem->TranslateVirtual<uint8_t*>(0x82A2884Cu), entry0, 76);
+          REXLOG_INFO("[gpu] single-tile 1x enabled (0x829BF1C8: 1 -> 0, entry0/1 1 tile {}x{})", tile_x2, tile_y2);
         } else {
           REXLOG_INFO("[gpu] single-tile 1x skipped (msaa={}, entry0 count={} {}x{})", msaa, tile_count, tile_x2, tile_y2);
         }
