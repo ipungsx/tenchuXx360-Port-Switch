@@ -9,7 +9,12 @@ The project structure, build scripts, and SDK patch series build on [condemned-n
 
 ## Status (v0.4.9)
 
-Work in progress, running on Nintendo Switch hardware at ~30 FPS in menus, character creation, village hub, and mission select. Debug shortcuts, shader dumping, and automatic frame captures are disabled by default (`TZ_DEPURACION=OFF`).
+Work in progress, running on Nintendo Switch hardware at ~30 FPS across menus, character creation, village hub, mission select, and Mission 1 gameplay. Debug shortcuts, shader dumping, and automatic frame captures are disabled by default (`TZ_DEPURACION=OFF`).
+
+<p align="center">
+  <img src="docs/preview_title.jpg" alt="Tenchu Z title screen on Nintendo Switch" width="400" />
+  <img src="docs/preview_gameplay.jpg" alt="Tenchu Z Mission 1 gameplay on Nintendo Switch" width="400" />
+</p>
 
 | Area | State |
 |---|---|
