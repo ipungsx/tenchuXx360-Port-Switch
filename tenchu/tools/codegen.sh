@@ -45,4 +45,6 @@ echo "== codegen (default.xex -> tenchu/recomp/generated/default)"
 (cd "$RECOMP" && "$REXGLUE" -f codegen tenchu_manifest.toml)
 ls "$RECOMP/generated/default/sources.cmake" >/dev/null
 python3 "$ROOT/tenchu/tools/fix_unresolved_branches.py" "$RECOMP/generated/default"
+python3 "$ROOT/tenchu/tools/gen_tail_fixups.py" "$RECOMP/generated/default" "$RECOMP/generated/tz_tail_fixups.cpp" --write
+python3 "$ROOT/tenchu/tools/fix_unresolved_trampolines.py" "$RECOMP/generated/default" "$RECOMP/generated/tz_tail_fixups.cpp"
 echo "Done: $(ls "$RECOMP/generated/default"/*.cpp | wc -l) sources"

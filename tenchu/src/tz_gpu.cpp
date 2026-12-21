@@ -150,15 +150,15 @@ REXCVAR_DEFINE_INT32(tz_sonda_ps, -1, "DI",
                      "Probe for the square lights: the first draws with this pixel shader number (the spot light pass) "
                      "log their VS and PS constants and fetch constants, and their textures go to sonda/ as raw guest "
                      "bytes. -1 = off");
-REXCVAR_DEFINE_INT32(tz_auto_captura_s, 5, "DS2",
+REXCVAR_DEFINE_INT32(tz_auto_captura_s, 0, "DS2",
                      "Cada cuantos segundos se guarda una captura reducida (640x360) en capturas/auto_NNNN.bmp; 0 = nunca");
 REXCVAR_DEFINE_INT32(tz_auto_volcado_primero_s, 120, "DS2",
                      "Segundo de juego del primer volcado automatico de las texturas resueltas de un fotograma");
 REXCVAR_DEFINE_INT32(tz_auto_volcado_cada_s, 300, "DS2", "Segundos entre volcados automaticos; 0 = solo el primero");
-REXCVAR_DEFINE_INT32(tz_auto_volcados_max, 4, "DS2", "Volcados automaticos como mucho (0 = ninguno)");
+REXCVAR_DEFINE_INT32(tz_auto_volcados_max, 0, "DS2", "Volcados automaticos como mucho (0 = ninguno)");
 REXCVAR_DEFINE_INT32(tz_traza_cada_s, 60, "DS2", "Segundos entre trazas de la estructura de un fotograma pesado");
-REXCVAR_DEFINE_INT32(tz_trazas_max, 20, "DS2", "Trazas de fotograma como mucho");
-REXCVAR_DEFINE_BOOL(tz_perfil_pilas, true, "DS2",
+REXCVAR_DEFINE_INT32(tz_trazas_max, 0, "DS2", "Trazas de fotograma como mucho");
+REXCVAR_DEFINE_BOOL(tz_perfil_pilas, false, "DS2",
                     "Crea logs/rex/perfil_pilas.flag al arrancar: el perfil de CPU muestrea las pilas de cada hilo "
                     "(rex_perfil.log), algo mas lento");
 #endif

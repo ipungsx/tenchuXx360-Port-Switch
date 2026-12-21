@@ -37,6 +37,9 @@ std::atomic<bool> g_checked{false};
 std::atomic<bool> g_enabled{false};
 
 bool Enabled() {
+#if !TZ_DEPURACION
+  return false;
+#else
   if (!g_checked.load(std::memory_order_acquire)) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_checked.load(std::memory_order_relaxed)) {
@@ -48,6 +51,7 @@ bool Enabled() {
     }
   }
   return g_enabled.load(std::memory_order_acquire);
+#endif
 }
 
 // 'TZMD', version, stage, physical address, word count, bytes of the container kept after the microcode.

@@ -185,7 +185,9 @@ void Pintar(const Estado& e) {
   lineas.push_back("");
   lineas.push_back("\x03" " ! APPLIES AT THE NEXT START. DOCKED GPU: 768 MHZ");
   lineas.push_back("\x03" " UP/DOWN: ROW  LEFT/RIGHT: CHANGE  A: SAVE  B: CLOSE");
+#if TZ_DEPURACION
   lineas.push_back("\x03" " ZL+ZR+LEFT: TOGGLE SHADER DUMP");
+#endif
   if (!e.aviso.empty()) lineas.push_back("\x02 " + e.aviso);
   rex::ui::FijarSuperposicion(std::move(lineas));
 }
@@ -211,6 +213,7 @@ bool Filtro(size_t ranura, uint64_t botones) {
     if (e.toast_ticks > 0 && --e.toast_ticks == 0) {
       rex::ui::FijarSuperposicion({});
     }
+#if TZ_DEPURACION
     if (kVolcarShaders && (botones & kVolcarShaders) == kVolcarShaders && (nuevos & kVolcarShaders)) {
       const bool activo = tz::shaders::AlternarVolcado();
       e.toast_ticks = 120;
@@ -218,6 +221,7 @@ bool Filtro(size_t ranura, uint64_t botones) {
           {activo ? "\x02TENCHU Z - SHADER DUMP: ON (shaders_dump/)" : "\x02TENCHU Z - SHADER DUMP: OFF"});
       return true;
     }
+#endif
     if (!kCombinacion || (botones & kCombinacion) != kCombinacion || !(nuevos & kCombinacion)) return false;
     e.abierto = true;
     e.toast_ticks = 0;

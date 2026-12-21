@@ -7,20 +7,20 @@ The project structure, build scripts, and SDK patch series build on [condemned-n
 > [!NOTE]
 > You must supply your own legally obtained retail Xbox 360 copy of Tenchu Z. This repository does not include game assets, disc data, or `default.xex`.
 
-## Status (v0.4.8)
+## Status (v0.4.9)
 
-Work in progress, running on Nintendo Switch hardware at ~30 FPS in menus, character creation, village hub, and mission select.
+Work in progress, running on Nintendo Switch hardware at ~30 FPS in menus, character creation, village hub, and mission select. Debug shortcuts, shader dumping, and automatic frame captures are disabled by default (`TZ_DEPURACION=OFF`).
 
 | Area | State |
 |---|---|
 | Disc extraction (`tenchu/tools/stage_sd.py`) | Extracts retail XISO (2,131 files, 4.70 GiB) |
-| Static recompilation | 15,861 functions across 104 C++ units; all unresolved branch/call splits resolved via tail fixups and entry trampolines |
+| Static recompilation | 15,861 functions across 104 C++ units; all unresolved branch/call splits resolved automatically by `codegen.sh` |
 | Threading (`sdk-patches/0035`, `0038`) | Switch thread reaper and isolated stack pool fix Horizon OS thread/stack exhaustion |
 | deko3d rendering (`sdk-patches/0036`-`0041`) | Predicated tiling merge, vertical tiles, tile-switch depth clear, 560-wide shadow depth tiles, and fuzzy alpha test for skin meshes |
 | Shaders (`shaders/`) | Xenos microcode -> HLSL -> SPIR-V -> DKSH cache (`tz_shaders.dslib` + `shadercache_dksh.bin`) |
 | Known limits | Further mission gameplay and late-stage areas still need hardware testing |
 
-## SD Card Layout (Release v0.4.8)
+## SD Card Layout (Release v0.4.9)
 
 Place the release files and your extracted game files under `/switch/tenchu-nx/` on the SD card:
 
