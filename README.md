@@ -2,7 +2,7 @@
 
 Tenchu Z (Xbox 360, FromSoftware / K2 / Microsoft Game Studios, 2006) ported to the Nintendo Switch as a homebrew NRO. This is a static recompilation, not an emulator: PowerPC code from `default.xex` is recompiled to C++ with [ReXGlue](https://github.com/rexglue/rexglue-sdk) v0.10.0 and built on [rexglue-sdk-nx](https://github.com/nx-mod/rexglue-sdk-nx) with a deko3d renderer.
 
-The project structure, build scripts, and SDK patch series build on [condemned-nx](https://github.com/ipungsx/condemnedCOx360-Port-Switch) and [ds2-nx](https://github.com/VasilkovND/ds2-nx).
+The project structure, build scripts, and SDK patch series build on [condemned-nx](https://github.com/ipungsx/condemnedCOx360-Port-Switch).
 
 > [!NOTE]
 > You must supply your own legally obtained retail Xbox 360 copy of Tenchu Z. This repository does not include game assets, disc data, or `default.xex`.
@@ -56,7 +56,7 @@ If you edit `tenchu/recomp/tenchu_manifest.toml.in`, rerun `codegen.sh` so `tenc
 
 ## Credits
 
-Built on [condemned-nx](https://github.com/ipungsx/condemnedCOx360-Port-Switch) (ipungsx), [ds2-nx](https://github.com/VasilkovND/ds2-nx) (VasilkovND), [ReXGlue](https://github.com/rexglue/rexglue-sdk) (Tom Clay and contributors, based on Xenia), [rexglue-sdk-nx](https://github.com/nx-mod/rexglue-sdk-nx) (nx-mod), NFSMW-NX (StevensND), XenosRecomp (hedge-dev), SwitchWakerHD's uam (centollOS), devkitPro, switchbrew, Atmosphere, and FFmpeg. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Built on [condemned-nx](https://github.com/ipungsx/condemnedCOx360-Port-Switch) (ipungsx), [ReXGlue](https://github.com/rexglue/rexglue-sdk) (Tom Clay and contributors, based on Xenia), [rexglue-sdk-nx](https://github.com/nx-mod/rexglue-sdk-nx) (nx-mod), NFSMW-NX (StevensND), XenosRecomp (hedge-dev), SwitchWakerHD's uam (centollOS), devkitPro, switchbrew, Atmosphere, and FFmpeg. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Legal
 
