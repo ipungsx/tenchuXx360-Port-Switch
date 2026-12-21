@@ -42,7 +42,7 @@ Place the release files and your extracted game files under `/switch/tenchu-nx/`
 | Folder | Contents |
 |---|---|
 | `tenchu/` | CMake project, Switch glue (`src/`), codegen manifest (`recomp/`), helper scripts (`tools/`), and SDK patches (`sdk-patches/`) |
-| `shaders/` | Shader pipeline from ds2-nx: Xenos microcode -> HLSL -> SPIR-V -> `.dslib` and DKSH cache |
+| `shaders/` | Shader pipeline : Xenos microcode -> HLSL -> SPIR-V -> `.dslib` and DKSH cache |
 | `sdk/` | Submodule pointing to `rexglue-sdk-nx` (`switch` branch) |
 | `toolchain/` | Scripts to build devkitA64 and libnx from source |
 | `tools/switch/cmake/` | `switch-devkitA64.cmake` toolchain file |
@@ -69,4 +69,4 @@ Unofficial fan port with no affiliation to FromSoftware, K2, Acquire, Microsoft,
 
 You must provide your own legally obtained copy of the game. Running homebrew on a Nintendo Switch requires custom firmware, which is not supported by Nintendo and carries console ban risk.
 
-Source code is licensed under GPL-3.0 (see [LICENSE](LICENSE)), matching ds2-nx. SDK patches follow the SDK's BSD-3-Clause license, and shader translator changes follow MIT.
+Source code is licensed under GPL-3.0 (see [LICENSE](LICENSE)). SDK patches follow the SDK's BSD-3-Clause license, and shader translator changes follow MIT.
