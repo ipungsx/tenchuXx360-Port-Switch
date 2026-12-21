@@ -97,6 +97,8 @@ REXCVAR_DECLARE(int32_t, nfsmw_dk_sombras_sesgo_pitch);
 // were tried against the streaks (which were the vertex index and the computed-index fetches, not stale vertices):
 // they hashed 14-20 MB of vertices a frame and the ring thread went from 9 % to 40 % of a core.
 REXCVAR_DECLARE(bool, nfsmw_dk_geometria_muestreo);
+REXCVAR_DECLARE(int32_t, nfsmw_dk_geometria_mb);
+REXCVAR_DECLARE(int32_t, nfsmw_nativo_leer_resueltas_texels);
 REXCVAR_DECLARE(int32_t, nfsmw_dk_perfil_gpu_s);  // the renderer's periodic GPU profile (telemetry only)
 // Safe mode (ZL + ZR + Right, mode 1): every shortcut the renderer took for NFS Most Wanted off at once, to tell whether
 // one of them breaks Dead Space 2 (each changes what is drawn when its guess about the game is wrong). The SDK reads
@@ -292,6 +294,8 @@ class RingGraphicsSystem final : public rex::system::IGraphicsSystem {
     REXCVAR_SET(nfsmw_sombras_sin_vegetacion, false);
     REXCVAR_SET(nfsmw_nativo_ps_solo_alfa, false);
     REXCVAR_SET(nfsmw_dk_sombras_sesgo_pitch, 960);
+    REXCVAR_SET(nfsmw_dk_geometria_mb, 96);
+    REXCVAR_SET(nfsmw_nativo_leer_resueltas_texels, 0);
     // Telemetry (automatic captures, frame dumps, per-draw traces of light frames, CPU stack sampling) only with
     // telemetria.flag next to the NRO: it costs frames (the stack sampler stops every thread each millisecond).
     {
@@ -1282,7 +1286,7 @@ class RingGraphicsSystem final : public rex::system::IGraphicsSystem {
     // "light shadows" of 0.1.9. Their color is black: the clear shader's c0 held leftovers (white with any alpha).
     const bool clear_xdk2005 = !vs_ && REXCVAR_GET(tz_borrado_xdk2005) && (initiator & 0x3F) == 8 &&
                                (initiator >> 16) == 3 &&
-                               (dc16 == 0x8777 || dc16 == 0x8701 ||
+                               (dc16 == 0x8777 || dc16 == 0x8701 || dc16 == 0x0076 ||
                                 (dc16 == 0x0000 && (Register(g::XE_GPU_REG_RB_MODECONTROL) & 0x7) == 4));
     if (clear_xdk2005) {
       if (draw_tracing_) DrawTraceLine(true, "Direct3D 2005 clear, emulated");

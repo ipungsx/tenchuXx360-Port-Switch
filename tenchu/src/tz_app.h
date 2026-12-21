@@ -42,6 +42,8 @@ REXCVAR_DEFINE_INT32(tz_gpu_portatil_mhz, 460, "DI",
     .range(0, 460);
 
 REXCVAR_DEFINE_STRING(tz_game_dir, "", "DI", "Extracted disc folder. Empty: game/ next to the executable.");
+REXCVAR_DEFINE_BOOL(tz_single_tile, true, "DI",
+                    "Use built-in 1280x720 single-tile 1x mode instead of 2xMSAA horizontal split");
 
 class TenchuApp : public rex::ReXApp {
  public:
@@ -102,6 +104,27 @@ class TenchuApp : public rex::ReXApp {
   void OnPreLaunchModule() override {
     tz::cpu::Configurar();
     tz::menu::Instalar();
+#if TZ_DEKO3D
+    // deko3d already renders at 1x, so switching MultiSampleType (0x829BF1C8) from 2xMSAA to 0 lets Tenchu Z pick
+    // its built-in single-tile 1280x720 table entry at 0x82A28800, halving scene draws/resolves and removing the x=640 seam.
+    if (REXCVAR_GET(tz_single_tile) && runtime() && runtime()->memory()) {
+      auto* mem = runtime()->memory();
+      auto* msaa_ptr = mem->TranslateVirtual<uint32_t*>(0x829BF1C8u);
+      auto* entry0 = mem->TranslateVirtual<uint32_t*>(0x82A28800u);
+      if (msaa_ptr && entry0) {
+        const uint32_t msaa = __builtin_bswap32(*msaa_ptr);
+        const uint32_t tile_count = __builtin_bswap32(entry0[0]);
+        const uint32_t tile_x2 = __builtin_bswap32(entry0[5]);
+        const uint32_t tile_y2 = __builtin_bswap32(entry0[6]);
+        if (msaa == 1 && tile_count == 1 && tile_x2 == 1280 && tile_y2 == 720) {
+          *msaa_ptr = 0;
+          REXLOG_INFO("[gpu] single-tile 1x enabled (0x829BF1C8: 1 -> 0, entry0 1 tile {}x{})", tile_x2, tile_y2);
+        } else {
+          REXLOG_INFO("[gpu] single-tile 1x skipped (msaa={}, entry0 count={} {}x{})", msaa, tile_count, tile_x2, tile_y2);
+        }
+      }
+    }
+#endif
 #if defined(__SWITCH__)
     if (const int32_t mhz = REXCVAR_GET(tz_gpu_portatil_mhz); mhz > 0) {
       RexSwitchApmPedirGpuMhz(mhz);
