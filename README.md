@@ -25,7 +25,7 @@ Running on Nintendo Switch hardware at ~30 FPS across menus, character creation,
 | Disc extraction (`tenchu/tools/stage_sd.py`) | Extracts retail XISO (2,131 files, 4.70 GiB) |
 | Static recompilation | 15,861 functions across 104 C++ units; all unresolved branch/call splits resolved automatically by `codegen.sh` |
 | Threading (`sdk-patches/0035`, `0038`) | Switch thread reaper and isolated stack pool fix Horizon OS thread/stack exhaustion |
-| deko3d rendering (`sdk-patches/0036`-`0044`) | Single-tile 1280x720 1x rendering mode, 96 MB geometry cache, 32 MB upload ring, 64-draw partial GPU submit, cached manual VBOs and descriptor UBOs, flexible 360p-720p resolution scaling with FSR 1, and a 19-option in-game graphics menu (`ZL + ZR + Minus`) |
+| deko3d rendering (`sdk-patches/0036`-`0045`) | Single-tile 1280x720 1x rendering mode, 96 MB geometry cache, 32 MB upload ring, 64-draw partial GPU submit, cached manual VBOs and descriptor UBOs, flexible 360p-720p resolution scaling with FSR 1, shadow map tile-local resolve fix, and a 19-option in-game graphics menu (`ZL + ZR + Minus`) |
 | Shaders (`shaders/`) | Xenos microcode -> HLSL -> SPIR-V -> DKSH cache (`tz_shaders.dslib` + `shadercache_dksh.bin`) |
 | Known limits | Further mission gameplay and late-stage areas still need hardware testing |
 
